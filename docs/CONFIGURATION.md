@@ -28,13 +28,13 @@ Values written by the installer are double-quoted and escaped for Compose dotenv
 | --- | --- | --- |
 | `proxy.prefix` | `/scramjet/` | Scramjet URL prefix. The Caddyfile and Service Worker both expect this value. |
 | `proxy.wispUrl` | `/wisp/` | Wisp WebSocket path. Must match `[wisp].prefix = "/wisp"` in `infra/epoxy/config.toml` (`/wisp/` ends with `/wisp/`). |
-| `proxy.transportUrl` | `/epoxy/index.mjs` | EpoxyTransport module path served by the Node static server. |
+| `proxy.transportUrl` | `/epoxy/index.mjs?v=3` | EpoxyTransport module path served by the Node static server. The `v` query busts stale browser cache after transport patches. |
 | `proxy.serviceWorkerUrl` | `/sw.js` | Service Worker script. |
 | `proxy.searchTemplate` | DuckDuckGo `?q=%s` | Search URL template; `%s` receives the encoded query. |
 | `proxy.files` | `/scram/scramjet.*` | Paths for the Wasm and JS bundles prepared by `scripts/prepare-scramjet.mjs`. |
 | `features.binaryFastPath` | `true` | Raw streaming path for image/font/audio/video/track requests. |
 | `features.edgeCache` | `true` | Enable Cache API + IndexedDB edge cache. |
-| `features.workerRewrites` | `true` | Rewrite same-origin JavaScript in the worker pool. |
+| `features.workerRewrites` | `true` | Rewrite same-origin JavaScript in the worker pool hosted by the shell page. |
 | `features.rewriteWorkers` | `3` | Worker pool size, clamped to 1–6. |
 | `features.workerUrl` | `/rewriter-worker.js` | Worker script that loads the patched Scramjet bundle. |
 | `features.hoverPrefetch` | `true` | `HEAD` warm-up on hover/focus of `[data-hyperjet-url]` elements. |
