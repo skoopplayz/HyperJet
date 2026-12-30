@@ -29,6 +29,10 @@ const scramjetCore = typeof self.$hyperjetRequire === "function" ? self.$hyperje
 
 const edge = HJ.features.edgeCache ? new HyperJetEdgeCache(HJ.cache) : null;
 
+// Active fallback tier reported by the shell. Tier 2 uses the stock Scramjet
+// rewrite path only (no worker rewrite, no binary fast path, no edge cache).
+let runtimeTier = 1;
+
 const BINARY_DESTINATIONS = new Set(["image", "font", "audio", "video", "track"]);
 
 // Headers from the target that must never reach the browser. Same intent as
@@ -110,7 +114,12 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("message", (event) => {
 	const data = event.data;
-	if (!data || typeof data.type !== "string" || !data.type.startsWith("hyperjet:") || !edge) return;
+	if (!data || typeof data !== "object" || typeof data.type !== "string") return;
+	if (data.type === "hyperjet:tier") {
+		runtimeTier = data.tier === 2 || data.tier === 3 ? data.tier : 1;
+		return;
+	}
+	if (!data.type.startsWith("hyperjet:") || !edge) return;
 	if (data.type === "hyperjet:cache-stats") {
 		event.waitUntil(
 			edge
@@ -127,6 +136,25 @@ self.addEventListener("message", (event) => {
 		);
 	}
 });
+
+// Tell the shell that a proxied request failed so it can show the branded
+// HyperJet error page and start the tier fallback countdown.
+async function notifyFetchError(url, err) {
+	try {
+		const reason = String((err && (err.message || err)) || "request failed");
+		const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+		for (const client of clients) {
+			try {
+				client.postMessage({
+					type: "hyperjet:fetch-error",
+					url,
+					reason,
+					tier: runtimeTier,
+				});
+			} catch {}
+		}
+	} catch {}
+}
 
 async function handleRequest(event) {
 	const request = event.request;
@@ -149,7 +177,10 @@ async function handleRequest(event) {
 	} catch (err) {
 		console.warn("[hyperjet] request failed:", request.url, err?.message || err);
 		const prefix = scramjet.config?.prefix || HJ.proxy.prefix;
-		if (request.url.startsWith(location.origin + prefix)) return Response.error();
+		if (request.url.startsWith(location.origin + prefix)) {
+			notifyFetchError(request.url, err);
+			return Response.error();
+		}
 		// Never let an engine error break the static shell or compatibility UI.
 		try {
 			return await fetch(request);
@@ -260,7 +291,7 @@ function parseProxyRequest(request) {
 }
 
 function planRequest(request, ctx) {
-	if (!edge || request.method !== "GET") return null;
+	if (!edge || runtimeTier === 2 || request.method !== "GET") return null;
 	if (request.headers.has("range")) return null;
 	if (request.cache === "no-store") return null;
 	const bypassLookup = request.cache === "reload" || request.cache === "no-cache";
@@ -293,7 +324,7 @@ function planRequest(request, ctx) {
 async function produceResponse(event, ctx) {
 	const request = event.request;
 
-	if (HJ.features.workerRewrites && ctx.destination === "script" && request.method === "GET") {
+	if (runtimeTier !== 2 && HJ.features.workerRewrites && ctx.destination === "script" && request.method === "GET") {
 		try {
 			return await fetchScriptWithWorker(event, ctx);
 		} catch (err) {
@@ -302,7 +333,7 @@ async function produceResponse(event, ctx) {
 		}
 	}
 
-	if (HJ.features.binaryFastPath && BINARY_DESTINATIONS.has(ctx.destination) && request.method === "GET") {
+	if (runtimeTier !== 2 && HJ.features.binaryFastPath && BINARY_DESTINATIONS.has(ctx.destination) && request.method === "GET") {
 		try {
 			return await fetchBinaryFast(event, ctx);
 		} catch (err) {
