@@ -1,0 +1,14 @@
+name: Bootstrap HyperJet
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "bootstrap/**"
+permissions:
+  contents: write
+jobs:
+  hydrate:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "probe"
