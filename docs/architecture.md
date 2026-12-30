@@ -17,11 +17,17 @@ HyperJet combines five request-path optimisations with a Rust Wisp server fork a
   ┌────────────────┐          ┌──────────────┐  ┌────────────────────┐
   │ sw.js          │  Wisp WS │ epoxy-server │  │ tun2socks + Neko   │
   │  ├ fast binary │◀────────▶│  SOCKS5 TCP  │  │  (compat profile)  │
-  │  ├ worker pool │  (Epoxy) │  SOCKS5 UDP  │  └─────────┬──────────┘
-  │  └ edge cache  │          └──────┬───────┘            │
-  └───────┬────────┘                 │                    │
-          │ BareMux + EpoxyTransport │                    │
-          └──────────────────────────┴─────────SOCKS5────┴──▶ residential proxy ──▶ target sites
+  │  └ edge cache  │  (Epoxy) │  SOCKS5 UDP  │  └─────────┬──────────┘
+  └───────┬────────┘          └──────┬───────┘            │
+          │ rewrite job / result    │                    │
+          ▼                         │                    │
+  ┌────────────────┐                │                    │
+  │ shell page     │                │                    │
+  │ rewrite-host   │                │                    │
+  │ 3 Wasm workers │                │                    │
+  └───────┬────────┘                │                    │
+          │ BareMux + EpoxyTransport│                    │
+          └─────────────────────────┴─────────SOCKS5────┴──▶ residential proxy ──▶ target sites
 ```
 
 - **Caddy** terminates TLS, negotiates HTTP/3 or HTTP/2/1.1, adds COOP/COEP/ CORP to web routes, emits 103 Early Hints for the shell, and proxies `/wisp/*` and `/compat/*` without stripping paths.
@@ -32,7 +38,7 @@ HyperJet combines five request-path optimisations with a Rust Wisp server fork a
 ## Request lifecycle (fast Scramjet pipeline)
 
 1. The browser loads `/` and `/sw.js` from Caddy (COOP/COEP headers make the origin cross-origin isolated). The landing page calls `ScramjetController.init()`, opens the `$scramjet` IndexedDB database, and stores the Scramjet config. `register-sw.js` registers `/sw.js` and waits for `controllerchange`.
-2. `index.js` asks BareMux to use `/epoxy/index.mjs` with `wss://host/wisp/`. BareMux creates its transport worker; EpoxyTransport loads its embedded Wasm TLS module and connects to epoxy-server through Caddy.
+2. `index.js` asks BareMux to use `/epoxy/index.mjs?v=3` (the version query busts stale browser caches) with `wss://host/wisp/`. BareMux creates its transport worker; EpoxyTransport loads its embedded Wasm TLS module and connects to epoxy-server through Caddy. `scripts/prepare-scramjet.mjs` patches EpoxyTransport 3.0.2 to accept the plain-object request headers sent by Scramjet/BareMux and to return a response header map that Scramjet 1.1.0 can read.
 3. When the user opens a URL, the site loads in an iframe whose URL is `${prefix}${codecEncode(target)}`. The Service Worker intercepts the navigation. For documents and other non-fast-path requests it delegates to stock `scramjet.fetch(event)` (HTML/CSS/JS rewriting, header rewriting, cookie emulation).
 4. Inside the proxied page, the browser requests subresources from the same Scramjet prefix. The Service Worker's `fetch` handler runs `handleRequest`:
 
@@ -54,13 +60,13 @@ Limitations: because BareClient follows redirects internally for this path, `Set
 
 For `request.destination === "script"` and `GET`:
 
-1. `fetchScriptWithWorker` performs the same BareClient fetch/header/cookie work, then buffers the script body (needed by the Wasm parser) and sends `{ config, bytes, url, meta, module }` to a pooled worker with the `ArrayBuffer` transferred (zero-copy).
-2. `rewriter-worker.js` calls `importScripts("/scram/scramjet.all.js")`. The prepare script has patched the bundle at the single upstream marker `globalThis.$scramjetRequire=...` to also expose `globalThis.$hyperjetRequire = (id) => r(id)`.
-3. The worker loads internal module `37` (config, codecs, flags), module `1478` (`rewriteJs`), and module `1561` (Wasm loader and rewriter cache). It calls `Nk(config)`, `Ec()`, `await n$()` once, then for each job calls `jsRewriter.o(bytes, url, meta, module)`. `meta.base`/`meta.origin` are `URL` objects reconstructed from the final URL.
-4. The output (string or `Uint8Array`) is returned to the Service Worker, which builds a fresh `Response` with rewritten headers (`Content-Encoding`, `Content-Length`, `ETag` removed) and `X-HyperJet-Path: worker-rewrite`. Non-200 or empty responses pass through without rewriting. Errors fall back to stock `scanjet.fetch(event)`.
-5. The `rewriteJs` internals are stock Scramjet 1.1.0, so the transformation matches stock output (including `$scramjet$wrap` etc.); only the execution thread differs.
+1. `fetchScriptWithWorker` performs the same BareClient fetch/header/cookie work, then buffers the script body (needed by the Wasm parser) and calls `rewriteInPage({ config, bytes, url, meta, module })`. Chromium does not expose `Worker` inside `ServiceWorkerGlobalScope`, so the Service Worker cannot spawn dedicated workers itself. Instead it finds a controlled HyperJet shell window (`/` or `/index.html`), sends the job with `client.postMessage` and a `MessageChannel`, and waits for the result. If no shell page is open, the job times out, or the page reports an error, the request falls back to stock `scramjet.fetch(event)`.
+2. The shell page loads `/hyperjet/rewrite-pool.js` and `/rewrite-host.js`. `rewrite-host.js` creates `HyperJetRewritePool` and, on each `hyperjet:rewrite` message, calls `pool.rewrite(payload)` and returns the result on the transferred `MessagePort`. The pool creates `features.rewriteWorkers` dedicated workers (default 3, clamped 1–6) with `rewriter-worker.js`.
+3. `rewriter-worker.js` calls `importScripts("/scram/scramjet.all.js")`. The prepare script has patched the bundle at the single upstream marker `globalThis.$scramjetRequire=...` to also expose `globalThis.$hyperjetRequire = (id) => r(id)`.
+4. The worker loads internal module `37` (config, codecs, flags), module `1478` (`rewriteJs`), and module `1561` (Wasm loader and rewriter cache). It calls `Nk(config)`, `Ec()`, `await n$()` once, then for each job calls `jsRewriter.o(bytes, url, meta, module)`. `meta.base`/`meta.origin` are `URL` objects reconstructed from the final URL. The worker transfers the `Uint8Array` buffer to the page, which returns it to the Service Worker.
+5. The Service Worker builds a fresh `Response` with rewritten headers (`Content-Encoding`, `Content-Length`, `ETag` removed) and `X-HyperJet-Path: worker-rewrite`. Non-200 or empty responses pass through without rewriting. The `rewriteJs` internals are stock Scramjet 1.1.0, so the transformation matches stock output (including `$scramjet$wrap` etc.); only the execution thread differs.
 
-Pool scheduling: `HyperJetRewritePool` creates `features.rewriteWorkers` (default 3, clamped 1–6) classic workers. With COOP/COEP, `crossOriginIsolated` allows allocating `new SharedArrayBuffer((workers + 1) * 4)` and viewing it as `Int32Array`. Worker slot `i` holds its in-flight job count. Before dispatch the pool increments the least-loaded slot with `Atomics.add`; on reply or worker failure it decrements with `Atomics.sub` and rejects/respawns dead workers. Without `SharedArrayBuffer`, plain `busy` counters provide the same selection. When the Scramjet config changes, the pool terminates and respawns workers so no rewriter holds stale config closures.
+Pool scheduling: `HyperJetRewritePool` in the shell page creates `features.rewriteWorkers` classic workers. With COOP/COEP, `crossOriginIsolated` allows allocating `new SharedArrayBuffer((workers + 1) * 4)` and viewing it as `Int32Array`. Worker slot `i` holds its in-flight job count. Before dispatch the pool increments the least-loaded slot with `Atomics.add`; on reply or worker failure it decrements with `Atomics.sub` and rejects/respawns dead workers. Without `SharedArrayBuffer`, plain `busy` counters provide the same selection. When the Scramjet config changes, the pool terminates and respawns workers so no rewriter holds stale config closures.
 
 The script path only caches responses that also qualify under the cache policy below.
 
@@ -82,7 +88,7 @@ Writes increment a counter; every 32 writes `prune()` sorts metadata by `lastHit
 
 ### Stock Scramjet path
 
-Everything else—document/iframe navigation, CSS, workers, POST/other methods, non-fingerprinted scripts, requests with `Range`, and `/scram/scramjet.wasm.wasm` when requested as a script—is delegated to `scramjet.fetch(event)`. Request handling still benefits from COOP/COEP, HTTP/3, SOCKS5 egress, and the Epoxy transport. The Service Worker bypasses Scramjet's wasm-path interception for non-script requests so the raw `.wasm` file can be preloaded and fetched by rewriter workers.
+Everything else—document/iframe navigation, CSS, workers, POST/other methods, non-fingerprinted scripts, requests with `Range`, and `/scram/scramjet.wasm.wasm` when requested as a script—is delegated to `scramjet.fetch(event)`. Request handling still benefits from COOP/COEP, HTTP/3, SOCKS5 egress, and the Epoxy transport. The Service Worker bypasses Scramjet's wasm-path interception for non-script requests so the raw `.wasm` file can be preloaded and fetched by rewriter workers. The prepare-script patch keeps EpoxyTransport 3.0.2 compatible with Scramjet 1.1.0 on this path as well.
 
 ## Early Hints and prefetch
 
@@ -143,9 +149,10 @@ See [COMPATIBILITY.md](COMPATIBILITY.md). In short: `tun2socks` creates a TUN de
 The following was run while building this repository:
 
 - Rust: `cargo test -p epoxy-server --bins` passes 10 SOCKS5 tests (config parsing, safe logging, address encoding, plus end-to-end round trips against in-process mock SOCKS5 proxies for TCP-with-auth and UDP ASSOCIATE); `cargo build -p epoxy-server` succeeds on stable Rust 1.101.0. The server was started locally with a test config and returned HTTP 200 `:3` for `/`; its startup log showed the egress mode line.
-- Frontend: `npm run prepare:scramjet` succeeds; `npm run check` passes Node syntax checks for all JS files; `node scripts/smoke-rewriter.mjs` loads the patched Scramjet 1.1.0 bundle in a Node VM with the pinned Wasm and confirms the internal module exports and a real `rewriteJs` transformation.
-- Caddy: `caddy adapt --config infra/caddy/Caddyfile --validate` passes with Caddy 2.11.9 and produces the expected route order (headers, 103 response, reverse proxy) for the shell. A local Caddy test with `respond 103`, `header`, and `reverse_proxy` confirmed the raw HTTP response starts with `HTTP/1.1 103 Early Hints` and the `Link` header, then a `200 OK` with the proxied body.
+- Frontend: `npm run prepare:scramjet` succeeds (patching Scramjet 1.1.0 and EpoxyTransport 3.0.2); `npm run check` passes Node syntax checks for all JS files; `node scripts/smoke-rewriter.mjs` loads the patched Scramjet 1.1.0 bundle in a Node VM with the pinned Wasm and confirms the internal module exports and a real `rewriteJs` transformation.
+- Caddy: `caddy adapt --config infra/caddy/Caddyfile --validate` passes with Caddy 2.11.9 and produces the expected route order (headers, 103 response, reverse proxy) for the shell. A local Caddy test with `respond 103`, `header`, and `reverse_proxy` confirmed the raw HTTP response starts with `HTTP/1.1 103 Early Hints` and the `Link` header, then a `200 OK` with the proxied body. The local demo Caddyfile omits `respond 103` because the development preview proxy returns 500 for 103 responses.
+- Browser smoke test (Chromium, local HTTP Caddy + Node web + Rust epoxy-server, direct egress): `/` loaded with `Isolation: on`, the Service Worker registered and controlled the page, three `rewriter-worker.js` workers started, and opening `https://example.com/` returned `200` `text/html` with the "Example Domain" page. This test did not use a SOCKS5 proxy.
 - Shell: `bash -n scripts/install.sh` and `sh -n infra/compat/entrypoint.sh` pass; the compatibility wrapper was tested with plain `host:port`, URL userinfo, overridden credentials, `PROXY=direct://`, and missing input.
-- Compose/Docker: no Docker daemon was available in the development environment. The Dockerfiles and `docker-compose.yml` were not built or started there, and a browser end-to-end test through a live Wisp + SOCKS5 proxy was not run there. Treat Compose builds, Neko/tun2socks, HTTP/3, BBR, and real-browser Service Worker behaviour as requiring verification on a Docker-capable VPS.
+- Compose/Docker: no Docker daemon was available in the development environment. The Dockerfiles and `docker-compose.yml` were not built or started there. Treat Compose builds, Neko/tun2socks, HTTP/3/ACME, BBR, and browser traffic through a real residential SOCKS5 proxy as requiring verification on a Docker-capable VPS.
 
 This verification split is intentional: unit/syntax/template checks run without Docker; deployment checks require a host with Docker, a public domain, and a SOCKS5 endpoint.
