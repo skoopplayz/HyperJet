@@ -1,6 +1,6 @@
 # HyperJet
 
-HyperJet is a deployable, open-source framework for a hybrid **Scramjet** web proxy. It keeps Scramjet's encrypted Wasm TLS transport (`epoxy` / Wisp) and adds a faster request pipeline on the browser side, native SOCKS5 residential egress in the Rust Wisp server, and an optional Neko desktop compatibility profile for sites that will not work inside a Service Worker proxy.
+HyperJet is a deployable framework for a hybrid **Scramjet** web proxy. It keeps Scramjet's encrypted Wasm TLS transport (`epoxy` / Wisp) and adds a faster request pipeline on the browser side, native SOCKS5 residential egress in the Rust Wisp server, and an optional Neko desktop compatibility profile for sites that will not work inside a Service Worker proxy.
 
 The repository is a template: clone it onto a VPS, provide a domain and a SOCKS5 endpoint, run one script, and Caddy exposes HTTPS with HTTP/3 in front of the Node web shell, the Epoxy server, and (optionally) Neko.
 
@@ -13,11 +13,11 @@ The repository is a template: clone it onto a VPS, provide a domain and a SOCKS5
 | Binary assets | The Service Worker checks `request.destination` (`image`, `font`, `audio`, `video`, `track`) and streams bytes directly from `BareClient` / Epoxy Wisp with no HTML/JS rewriter and no full-body buffering. Stock Scramjet is kept as fallback. | `apps/web/public/sw.js` |
 | Local edge cache | Cache API holds response bodies; IndexedDB holds metadata and LRU state. Fingerprinted immutable JS and long-lived binary responses are cached locally. Cache hits skip the VPS and the SOCKS5 hop. | `apps/web/public/hyperjet/cache.js` |
 | Worker rewriter pool | COOP/COEP headers make the page and Service Worker cross-origin isolated. The HyperJet shell page hosts a pool of dedicated workers that load the pinned Scramjet Wasm rewriter; the Service Worker sends script rewrites to it over a `MessageChannel`. A small `SharedArrayBuffer` holds per-worker busy counters for lock-free slot selection, with a plain-counter fallback. | `apps/web/public/rewriter-worker.js`, `apps/web/public/rewrite-host.js`, `apps/web/public/hyperjet/rewrite-pool.js` |
-| Early Hints and prefetch | Caddy emits HTTP `103 Early Hints` with preload links for Scramjet, the Wasm, Epoxy, and BareMux before proxying the HTML shell. The landing page sends a `HEAD` request through Wisp after a short hover/focus delay on quick links. | `infra/caddy/Caddyfile`, `apps/web/public/prefetch.js` |
+| Early Hints and prefetch | Caddy emits HTTP `103 Early Hints` with preload links for Scramjet, the Wasm, Epoxy, and BareMux before proxying the HTML shell. `prefetch.js` can warm the Wisp path with a `HEAD` request for any element marked `data-hyperjet-url`. | `infra/caddy/Caddyfile`, `apps/web/public/prefetch.js` |
 | HTTP/3 and BBR | Caddy listens with `h3 h2 h1`; the installer optionally enables TCP BBR with the `fq` qdisc. | `infra/caddy/Caddyfile`, `infra/systemd/99-hyperjet-bbr.conf`, `scripts/install.sh` |
 | SOCKS5 egress | A fork of the Rust `epoxy-server` sends TCP via `tokio-socks` and UDP via a built-in RFC 1928 `UDP ASSOCIATE` implementation. Hostnames go to the proxy unresolved so DNS happens on the residential side. | `services/epoxy-tls/server/src/socks5.rs`, `stream.rs` |
 | Compatibility fallback | An optional Compose profile runs Neko Chromium behind `tun2socks`, using the same SOCKS5 credentials. Reachable at `/compat/` only when the profile is enabled. | `docker-compose.yml`, `infra/compat/` |
-| Browser shell | Boxy Firefox-style top bar with navigation, address bar, Chrome-style start page, HyperJet wordmark logo, dark mode, settings, cache controls, and a challenge notice that points to Compatibility Mode. | `apps/web/public/index.html`, `apps/web/public/index.css`, `apps/web/public/index.js`, `apps/web/public/hyperjet-logo.svg`, `apps/web/public/compat.html` |
+| Browser shell | Rounded, minimal top bar with circular icon buttons, a pill address bar, and a clean Google-style start page (logo and search only, no shortcut tiles). Uses the blue HyperJet sticker logo, a rounded app mark/favicon, dark mode, a rounded settings sheet with cache controls, and a challenge notice that points to Compatibility Mode. | `apps/web/public/index.html`, `apps/web/public/index.css`, `apps/web/public/index.js`, `apps/web/public/hyperjet-logo.svg`, `apps/web/public/hyperjet-mark.svg`, `apps/web/public/compat.html` |
 
 These are design changes, not benchmark claims. No comparative benchmark suite is included in this repository; see [docs/architecture.md](docs/architecture.md) for the exact behaviour and limits of each path.
 
@@ -102,7 +102,7 @@ docker compose pull && docker compose up -d --build
 docker compose down
 ```
 
-Open `https://YOUR_DOMAIN/` in a modern browser. The landing page reports `Isolation: on` when the COOP/COEP headers are active. If the badge is off, the rewriter pool still works but falls back to non-shared counters.
+Open `https://YOUR_DOMAIN/` in a modern browser. The start page shows the blue HyperJet logo and a single rounded search bar. **Settings → Status** reports `Isolation: on` when the COOP/COEP headers are active. If isolation is off, the rewriter pool still works but falls back to non-shared counters.
 
 ## Configuration
 
@@ -120,7 +120,13 @@ Deployment settings live in `.env`; see [config/hyperjet.schema.json](config/hyp
 | `NEKO_SCREEN` | compat | Neko desktop size (default `1280x720@30`). |
 | `NEKO_USER_PASSWORD` / `NEKO_ADMIN_PASSWORD` | compat | Neko member passwords; generated by `install.sh --with-compatibility`. |
 
-Frontend behaviour is controlled by `self.HYPERJET_CONFIG` in `apps/web/public/config.js`, validated by [config/frontend.schema.json](config/frontend.schema.json): proxy prefix, Wisp URL, transport URL, feature flags, cache limits, compatibility link, and bookmarks.
+### IP masking
+
+HyperJet already masks the VPS IP when `SOCKS5_URL` is set. The Rust `epoxy-server` opens every TCP and UDP stream (including proxied WebSockets and Wisp UDP) through that SOCKS5 proxy, and sends domain names unresolved so DNS also happens on the SOCKS5 side. Target sites see the **SOCKS5 exit IP**, not the VPS IP. No extra code or setting is needed.
+
+When `SOCKS5_URL` is empty (the default for local development and the Render demo), epoxy-server dials directly and target sites see the **VPS/Render IP**. Use a residential SOCKS5 endpoint on a VPS deployment to mask it; the Render container can also use `SOCKS5_URL`, but still cannot run Neko.
+
+Frontend behaviour is controlled by `self.HYPERJET_CONFIG` in `apps/web/public/config.js`, validated by [config/frontend.schema.json](config/frontend.schema.json): proxy prefix, Wisp URL, transport URL, feature flags, cache limits, and the compatibility link.
 
 Important: the proxy has **no authentication layer** by default. Anyone who can reach the domain can use it and consume your SOCKS5 bandwidth. Put an identity-aware proxy or firewall in front for shared deployments.
 
@@ -154,7 +160,7 @@ For the best chance of passing a check, you need:
 - `PUBLIC_IP` set and UDP ports `52000-52100` open for Neko's WebRTC stream;
 - a SOCKS5 provider that allows UDP ASSOCIATE, not only TCP CONNECT.
 
-Open `/compat/`, sign in to the remote Chromium desktop, and solve the challenge yourself. Datacenter IPs and non-residential proxies can still be blocked, and no proxy can guarantee a CAPTCHA pass. See [docs/CAPTCHA.md](docs/CAPTCHA.md) for the full limit list and solutions.
+Open `/compat/`, sign in to the remote Chromium desktop, and solve the challenge yourself. Datacenter IPs and non-residential proxies can still be blocked, and no proxy can guarantee a CAPTCHA pass. Discord login (hCaptcha required), Instagram's "Page isn't available" error inside Scramjet, and YouTube's "Sign in to confirm you're not a bot" check on datacenter IPs are documented in [docs/CAPTCHA.md](docs/CAPTCHA.md) with their practical fallbacks.
 
 On local and single-container Render deployments, `/compat/` serves a help page because Neko is not running there.
 
@@ -178,7 +184,7 @@ The Render service runs Caddy, the Node web shell, and the Rust epoxy-server in 
 - **HTTP/3:** requires UDP 443 to be open end to end. Clients that cannot use QUIC fall back to HTTP/2 or HTTP/1.1 through Caddy.
 - **BBR:** requires a kernel with the `tcp_bbr` module and root permission. OpenVZ/containerized VPS kernels may not allow changing TCP congestion control; the installer warns instead of failing.
 - **CAPTCHA checks:** HyperJet does not solve CAPTCHAs. Normal proxy pages can fail Cloudflare Turnstile, reCAPTCHA, and hCaptcha; use Compatibility Mode on a full VPS with a residential SOCKS5 proxy and solve the check yourself. The Render demo cannot run Compatibility Mode. See [docs/CAPTCHA.md](docs/CAPTCHA.md).
-- **Rewriter compatibility:** `apps/web/scripts/prepare-scramjet.mjs` pins Scramjet `1.1.0` and EpoxyTransport `3.0.2`, checks exact internal markers, and patches them. The Scramjet patch exposes an internal module hook for the rewriter workers. The EpoxyTransport patch accepts plain-object request headers and returns response headers as a map that Scramjet can read. Upgrading either package requires updating that script and `public/rewriter-worker.js` together. `config.js` adds a version query to the transport URL (`?v=3`) so browsers do not keep using a stale cached transport module.
+- **Rewriter compatibility:** `apps/web/scripts/prepare-scramjet.mjs` pins Scramjet `1.1.0` and EpoxyTransport `3.0.2`, checks exact internal markers, and patches them. The Scramjet patch exposes an internal module hook for the rewriter workers. The EpoxyTransport patches accept plain-object request headers, return response headers as a map that Scramjet can read, and convert plain-object WebSocket headers into the iterable form that EpoxyTransport `connect()` expects (without this, proxied WebSockets stay in `CONNECTING`). Upgrading either package requires updating that script and `public/rewriter-worker.js` together. `config.js` adds a version query to the transport URL (`?v=4`) so browsers do not keep using a stale cached transport module.
 - **No Docker in CI here:** Dockerfile and Compose files are provided as templates. Build and run them on a Docker-capable host; see [docs/architecture.md](docs/architecture.md#verification-status) for which checks were run locally.
 
 ## Development

@@ -29,7 +29,7 @@ Caddy :$PORT  ── /wisp/* ──▶ epoxy-server :4000 (Rust Wisp, direct egr
 
 If you prefer the manual form: **New → Web Service**, select the repository, choose **Docker**, set the Dockerfile path to `./Render.Dockerfile`, Docker context to `.`, and health check path to `/healthz`. Do not hard-code a port. Render injects `PORT`; the container's Caddy listens on it.
 
-Open the generated `https://<service>.onrender.com/` URL. The browser shell starts with the HyperJet logo, a Chrome-style start page, dark mode, settings, and the address bar.
+Open the generated `https://<service>.onrender.com/` URL. The browser shell starts with the blue HyperJet logo, a clean rounded Google-style start page (logo and search only), a rounded address bar, dark mode, and settings.
 
 ## Environment variables
 
