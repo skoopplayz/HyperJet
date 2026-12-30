@@ -29,7 +29,7 @@ const fastify = Fastify({
 				res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
 				res.setHeader("Origin-Agent-Cluster", "?1");
 				res.setHeader("X-Content-Type-Options", "nosniff");
-				res.setHeader("Referrer-Policy", "no-referrer");
+				setReferrerPolicy: res.setHeader("Referrer-Policy", "no-referrer");
 				res.removeHeader("X-Powered-By");
 				handler(req, res);
 			})
@@ -94,6 +94,20 @@ fastify.register(fastifyStatic, {
 	root: scramPath,
 	prefix: "/scram/",
 	decorateReply: false,
+});
+
+// Local and single-container (Render) deployments do not run Neko. Serve a
+// help page at /compat/ instead of a raw 503. Production Caddy handles
+// /compat/* before this route when the compatibility profile is enabled.
+for (const compatPath of ["/compat", "/compat/"]) {
+	fastify.get(compatPath, async (_request, reply) => {
+		reply.header("Cache-Control", "no-cache");
+		return reply.type("text/html").sendFile("compat.html");
+	});
+}
+fastify.get("/compat/*", async (_request, reply) => {
+	reply.header("Cache-Control", "no-cache");
+	return reply.type("text/html").sendFile("compat.html");
 });
 
 fastify.setNotFoundHandler((request, reply) => {
