@@ -3,12 +3,13 @@
 /**
  * Pool of dedicated workers that run Scramjet's Wasm JS rewriter.
  *
- * The pool is created inside the service worker. With COOP/COEP headers the
- * worker has crossOriginIsolated=true and allocates a small SharedArrayBuffer:
- * each worker owns an Int32 slot holding its in-flight job count. The service
- * worker picks the least-loaded slot with Atomics and the worker updates it
- * when a job finishes. When SharedArrayBuffer is unavailable, the same
- * scheduling uses ordinary counters.
+ * The pool lives in the HyperJet shell page (Chromium does not expose Worker
+ * inside ServiceWorkerGlobalScope). With COOP/COEP headers the page has
+ * crossOriginIsolated=true and allocates a small SharedArrayBuffer: each worker
+ * owns an Int32 slot holding its in-flight job count. The page picks the
+ * least-loaded slot with Atomics and the worker updates it when a job finishes.
+ * When SharedArrayBuffer is unavailable, the same scheduling uses ordinary
+ * counters.
  */
 (() => {
 	class HyperJetRewritePool {

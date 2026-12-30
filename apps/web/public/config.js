@@ -5,7 +5,7 @@ self.HYPERJET_CONFIG = Object.freeze({
 	proxy: {
 		prefix: "/scramjet/",
 		wispUrl: "/wisp/",
-		transportUrl: "/epoxy/index.mjs",
+		transportUrl: "/epoxy/index.mjs?v=3",
 		serviceWorkerUrl: "/sw.js",
 		searchTemplate: "https://duckduckgo.com/?q=%s",
 		files: {

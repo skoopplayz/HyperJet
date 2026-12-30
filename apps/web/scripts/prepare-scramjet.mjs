@@ -5,6 +5,11 @@
 // validated: it exposes the internal Webpack require function as
 // globalThis.$hyperjetRequire. The pinned bundle is checked with exact module
 // markers; if a future Scramjet upgrade changes them, this script fails loudly.
+//
+// It also patches the pinned EpoxyTransport 3.0.2 bundle so its request()
+// accepts both plain-object headers (from Scramjet/bare-mux) and iterable
+// Headers, and returns response headers as a plain map that Scramjet 1.1.0
+// can read. Both patches emit a clear error if the pinned file layout changes.
 
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -58,3 +63,78 @@ await copyFile(join(distDir, "scramjet.wasm.wasm"), join(outDir, "scramjet.wasm.
 await copyFile(join(distDir, "scramjet.sync.js"), join(outDir, "scramjet.sync.js"));
 
 console.log("[hyperjet] prepared Scramjet 1.1.0 bundle in public/scram");
+
+// EpoxyTransport 3.0.2 iterates `headers` directly in request(), but Scramjet
+// 1.1.0 and bare-mux 2.1.9 pass a plain object across the worker boundary.
+// Normalize Headers, entry arrays, and plain objects to the same entry list.
+const epoxyPathCjs = require.resolve("@mercuryworkshop/epoxy-transport");
+const epoxyBundlePath = join(dirname(epoxyPathCjs), "index.mjs");
+let epoxySource = await readFile(epoxyBundlePath, "utf8");
+const epoxyPatchedMarker = "const headerEntries = typeof Headers";
+if (!epoxySource.includes(epoxyPatchedMarker)) {
+	const epoxyMarker = "      let headersObj = {};\n      for (let [key, value] of headers) {";
+	const epoxyReplacement =
+		"      let headersObj = {};\n" +
+		"      const headerEntries = typeof Headers === \"function\" && headers instanceof Headers\n" +
+		"        ? headers\n" +
+		"        : Array.isArray(headers)\n" +
+		"          ? headers\n" +
+		"          : typeof headers?.entries === \"function\"\n" +
+		"            ? headers.entries()\n" +
+		"            : Object.entries(headers || {});\n" +
+		"      for (let [key, value] of headerEntries) {";
+	const matches = epoxySource.split(epoxyMarker).length - 1;
+	if (matches !== 1) {
+		throw new Error(
+			`EpoxyTransport bundle format changed: expected one request() header loop marker, found ${matches}. ` +
+				"Update scripts/prepare-scramjet.mjs for the installed epoxy-transport version."
+		);
+	}
+	epoxySource = epoxySource.replace(epoxyMarker, epoxyReplacement);
+	await writeFile(epoxyBundlePath, epoxySource);
+}
+
+// Scramjet 1.1.0 reads response.rawHeaders as a plain object keyed by header
+// name. EpoxyTransport 3.0.2 returns an array of [key, value] pairs, which
+// turns into numeric keys inside Scramjet's header filter. Keep duplicate
+// values as arrays so Set-Cookie handling still works.
+if (!epoxySource.includes("const responseHeaders = {};")) {
+	const epoxyResponseMarker =
+		"      let headersEntries = [];\n" +
+		"      for (let [key, value] of Object.entries(res.rawHeaders)) {\n" +
+		"        if (Array.isArray(value)) {\n" +
+		"          for (let v of value) {\n" +
+		"            headersEntries.push([key, v]);\n" +
+		"          }\n" +
+		"        } else {\n" +
+		"          headersEntries.push([key, value]);\n" +
+		"        }\n" +
+		"      }\n" +
+		"      return {\n" +
+		"        body: res.body,\n" +
+		"        headers: headersEntries,\n" +
+		"        status: res.status,\n" +
+		"        statusText: res.statusText\n" +
+		"      };";
+	const epoxyResponseReplacement =
+		"      const responseHeaders = {};\n" +
+		"      for (let [key, value] of Object.entries(res.rawHeaders)) {\n" +
+		"        responseHeaders[key] = value;\n" +
+		"      }\n" +
+		"      return {\n" +
+		"        body: res.body,\n" +
+		"        headers: responseHeaders,\n" +
+		"        status: res.status,\n" +
+		"        statusText: res.statusText\n" +
+		"      };";
+	const matches = epoxySource.split(epoxyResponseMarker).length - 1;
+	if (matches !== 1) {
+		throw new Error(
+			`EpoxyTransport bundle format changed: expected one request() response header marker, found ${matches}. ` +
+				"Update scripts/prepare-scramjet.mjs for the installed epoxy-transport version."
+		);
+	}
+	epoxySource = epoxySource.replace(epoxyResponseMarker, epoxyResponseReplacement);
+	await writeFile(epoxyBundlePath, epoxySource);
+}
+console.log("[hyperjet] patched EpoxyTransport header normalization");
