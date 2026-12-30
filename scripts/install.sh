@@ -297,8 +297,8 @@ if [[ "$SKIP_HEALTH" -eq 0 ]]; then
 
 	if command -v curl >/dev/null 2>&1; then
 		headers="$(curl -fsSI --max-time 8 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/" 2>/dev/null || true)"
-		if grep -qi '^cross-origin-opener-policy: same-origin' <<<"$headers" && grep -qi '^cross-origin-embedder-policy: require-corp' <<<"$headers"; then
-			echo "COOP/COEP headers verified on / (cross-origin isolation enabled)."
+		if grep -qi '^cross-origin-opener-policy: same-origin-allow-popups' <<<"$headers" && grep -qi '^cross-origin-embedder-policy: credentialless' <<<"$headers"; then
+			echo "COOP/COEP headers verified on / (same-origin-allow-popups + credentialless)."
 		else
 			warn "could not verify COOP/COEP headers on /; check 'curl -I https://$DOMAIN/'."
 		fi
