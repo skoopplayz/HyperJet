@@ -157,8 +157,16 @@
 
 	function openCompat() {
 		const compat = compatConfig();
-		if (!compat.enabled) return;
-		window.open(compat.url, "_blank", "noopener");
+		if (!compat.enabled) return false;
+		// Do not pass "noopener": window.open() always returns null with that
+		// feature, so a popup blocked by the browser is indistinguishable from a
+		// success. Sever the opener right after opening instead.
+		const win = window.open(compat.url, "_blank");
+		if (!win) return false;
+		try {
+			win.opener = null;
+		} catch {}
+		return true;
 	}
 
 	function reloadTarget(target) {
@@ -205,7 +213,11 @@
 			await Tiers.setTier(target, 3, { manual });
 			await Tiers.postTierToServiceWorker(3);
 			if (parts) parts.timer.textContent = "Opening " + compat.label + " in a new tab…";
-			openCompat();
+			const opened = openCompat();
+			if (!opened && parts) {
+				parts.timer.textContent =
+					"The browser blocked the automatic tab. Click \"Open in Neko Compatibility Mode\" or allow popups for this site.";
+			}
 			return;
 		}
 		await Tiers.setTier(target, resolved, { manual });
@@ -336,7 +348,10 @@
 			reportError(classifyError(data.reason || data.message), String(data.reason || data.message || ""), { auto: true });
 		} else if (data.type === "hyperjet:auth-wall") {
 			const target = currentTarget();
-			if (!data.hard && data.url && target && !String(data.url).includes(Tiers.hostOf(target))) return;
+			// Hard walls can fire from embedded auth iframes (for example the
+			// Google sign-in frame on YouTube). Only show the card when the wall
+			// belongs to the page the user is actually viewing.
+			if (data.url && target && !String(data.url).includes(Tiers.hostOf(target))) return;
 			reportError("auth-wall", String(data.reason || "This sign-in flow needs Compatibility Mode."), {
 				auto: true,
 				preferCompat: true,

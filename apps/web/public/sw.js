@@ -451,8 +451,11 @@ async function produceResponse(event, ctx) {
 		// Non-GET and auth/login/API/captcha URLs always go live. They never
 		// read or write the edge cache.
 		if (REWRITE_DESTINATIONS.has(ctx.destination)) {
-			const override = auth ? requestWithAuthReferrer(request, ctx) : request;
-			return stockScramjetFetch(event, override);
+			// Keep the original navigation Request. Rebuilding it with
+			// `new Request(request, ...)` drops `destination`, which makes
+			// Scramjet skip document rewriting and lets frame-blocking headers
+			// or raw HTML through to the iframe.
+			return stockScramjetFetch(event, request);
 		}
 		try {
 			return await fetchLiveBypass(event, ctx, auth);
@@ -681,8 +684,9 @@ function buildUpstreamHeaders(request, ctx) {
 		headers["upgrade-insecure-requests"] = "1";
 	}
 
-	// EpoxyTransport expects an iterable header list (Headers), not a plain object.
-	return new Headers(headers);
+	// BareMux clones the fetch options over a MessagePort. A Headers object is
+	// not cloneable and arrives as a non-iterable object; send entry pairs.
+	return Object.entries(headers);
 }
 
 function buildResponseHeaders(rawHeaders, { rewritten }) {
