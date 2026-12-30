@@ -23,9 +23,11 @@ const fastify = Fastify({
 			.on("request", (req, res) => {
 				// Cross-origin isolation unlocks SharedArrayBuffer in the page and
 				// in the service worker. The worker rewriter pool uses a shared
-				// Int32Array for lock-free slot selection.
-				res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-				res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+				// Int32Array for lock-free slot selection. COOP keeps window.opener
+				// alive for OAuth popups; credentialless COEP lets auth, login, and
+				// CAPTCHA/Turnstile iframes load without CORP headers.
+				res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+				res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
 				res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
 				res.setHeader("Origin-Agent-Cluster", "?1");
 				res.setHeader("X-Content-Type-Options", "nosniff");

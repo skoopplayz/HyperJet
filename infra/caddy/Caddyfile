@@ -2,6 +2,8 @@
 #
 # - HTTP/3 (QUIC) is enabled globally; publish TCP 80, TCP 443, and UDP 443.
 # - Web routes carry COOP/COEP for cross-origin isolation (SharedArrayBuffer).
+# - COOP allows OAuth popups to keep window.opener; COEP is credentialless so
+#   auth, login, and CAPTCHA/Turnstile iframes are not blocked by require-corp.
 # - The HTML shell gets HTTP 103 Early Hints before reverse_proxy runs.
 # - /wisp/ goes straight to epoxy-server (WebSocket, path prefix preserved).
 # - /compat/ goes to Neko inside the optional tun2socks network namespace.
@@ -16,8 +18,8 @@
 
 (hj_isolation) {
 	header {
-		Cross-Origin-Opener-Policy "same-origin"
-		Cross-Origin-Embedder-Policy "require-corp"
+		Cross-Origin-Opener-Policy "same-origin-allow-popups"
+		Cross-Origin-Embedder-Policy "credentialless"
 		Cross-Origin-Resource-Policy "same-origin"
 		Origin-Agent-Cluster "?1"
 		-Server
