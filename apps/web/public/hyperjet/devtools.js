@@ -158,7 +158,7 @@
 			'<span class="hjdt-brand">' +
 			ICON +
 			"HyperJet DevTools</span>" +
-		TABS.map(([id, label]) => '<button type="button" class="hjdt-tab" role="tab" data-tab="' + id + '">' + label + "</button>").join("") +
+			TABS.map(([id, label]) => '<button type="button" class="hjdt-tab" role="tab" data-tab="' + id + '">' + label + "</button>").join("") +
 			'<span class="hjdt-spacer"></span>' +
 			'<button type="button" class="hjdt-tool" id="context" title="Switch the inspected context">ctx: frame</button>' +
 			'<button type="button" class="hjdt-tool" id="clear" title="Clear this panel">Clear</button>' +
@@ -287,9 +287,6 @@
 	function toggleContext() {
 		state.context = state.context === "shell" ? "frame" : "shell";
 		els.context.textContent = "ctx: " + state.context;
-		if (els.context.setAttribute) {
-			els.context.textContent = "ctx: " + state.context;
-		}
 		renderActiveTab();
 	}
 
@@ -314,7 +311,7 @@
 		else if (state.tab === "network") {
 			state.network = [];
 			state.fetchSamples = [];
-		}\ else if (state.tab === "rewrite") state.rewrite = null;
+		} else if (state.tab === "rewrite") state.rewrite = null;
 		renderActiveTab();
 	}
 
@@ -327,7 +324,7 @@
 		const prompt = el("div", "hjdt-prompt");
 		const input = el("input", "hjdt-prompt-input");
 		input.type = "text";
-		input.placeholder = "Run JavaScript in " + "the selected context; ↑/↓ history, Enter to run";
+		input.placeholder = "Run JavaScript in the selected context; Up/Down history, Enter to run";
 		input.spellcheck = false;
 		input.autocomplete = "off";
 		prompt.append(el("span", "hjdt-tag", ">"), input);
@@ -467,21 +464,6 @@
 		return state.nodeMap.get(node);
 	}
 
-	function snippetFor(node) {
-		if (node.nodeType === Node.TEXT_NODE) {
-			const text = (node.textContent || "").replace(/\s+/g, " ");
-			if (!text.trim()) return "";
-			return { kind: "text", text: text.length > 120 ? text.slice(0, 120) + "…" : text };
-		}
-		if (node.nodeType !== Node.ELEMENT_NODE) return "";
-		return {
-			kind: "element",
-			tag: node.tagName.toLowerCase(),
-			attrs: [...node.attributes].map((a) => [a.name, a.value.length > 80 ? a.value.slice(0, 80) + "…" : a.value]),
-			body: node.childNodes.length === 0,
-		};
-	}
-
 	function renderElements() {
 		const tree = els.elemTree;
 		const inspect = els.elemInspect;
@@ -497,7 +479,7 @@
 			inspect.appendChild(el("div", "hjdt-muted", "The selected context has no document."));
 			return;
 		}
-		const walk = (node, depth, parentLabel) => {
+		const walk = (node, depth) => {
 			if (state.nodeList.length > 1200) return;
 			const id = nodeId(node);
 			if (node.nodeType === Node.TEXT_NODE) {
@@ -516,7 +498,7 @@
 			row.style.paddingLeft = 6 + depth * 12 + "px";
 			row.setAttribute("role", "treeitem");
 			row.dataset.nodeId = String(id);
-			row.appendChild(el("span", "hjdt-tag", "&lt;" === "" ? "" : "<" + node.tagName.toLowerCase()));
+			row.appendChild(el("span", "hjdt-tag", "<" + node.tagName.toLowerCase()));
 			for (const attr of node.attributes) {
 				row.appendChild(el("span", "hjdt-attr", " " + attr.name));
 				if (attr.value !== "") {
@@ -528,14 +510,11 @@
 			tree.appendChild(row);
 			const isCollapsed = ["script", "style", "svg", "head", "iframe"].includes(node.tagName.toLowerCase()) || depth > 14;
 			if (!isCollapsed) {
-				for (const child of node.childNodes) walk(child, depth + 1, node.tagName);
+				for (const child of node.childNodes) walk(child, depth + 1);
 			}
 		};
-		walk(rootNode, 0, "");
+		walk(rootNode, 0);
 		tree.addEventListener("click", onTreeClick);
-		tree.addEventListener("scroll", () => {
-			if (state.selectedNodeId) inspectNode(state.selectedNodeId);
-		}, { passive: true });
 
 		state.selectedNodeId = nodeId(rootNode);
 		highlightNode(state.selectedNodeId);
@@ -822,7 +801,6 @@
 		const body = els.storageBody;
 		if (!body) return;
 		clearChildren(body);
-		const doc = targetDocument();
 		const win = targetWindow();
 		const headers = el("div", "");
 		headers.style.display = "grid";
@@ -933,8 +911,8 @@
 		body.appendChild(kv);
 
 		const recent = state.fetchSamples.slice(-20).reverse();
-		body.appendChild(el("div", "hjdt-section-title", "Patched fetch calls (frame → shell)"));
-		if (!recent.length) body.appendChild(el("p", "hjdt-muted", "No fetch calls reported from the proxied frame yet."))
+		body.appendChild(el("div", "hjdt-section-title", "Patched fetch calls (frame to shell)"));
+		if (!recent.length) body.appendChild(el("p", "hjdt-muted", "No fetch calls reported from the proxied frame yet."));
 		for (const sample of recent) {
 			const row = el("div", "hjdt-row");
 			row.append(
