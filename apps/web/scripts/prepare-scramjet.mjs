@@ -52,6 +52,50 @@ if (!source.includes("globalThis.$hyperjetRequire")) {
 	source = source.replace(MARKER, PATCH);
 }
 
+// Auth/OAuth fixes for the pinned Scramjet 1.1.0 bundle:
+// 1. COEP is credentialless (not require-corp) on proxy responses so auth,
+//    login, and CAPTCHA/Turnstile iframes are not blocked.
+// 2. COOP is same-origin-allow-popups so OAuth popups keep window.opener.
+// 3. The YouTube Referer/Origin exception still applies to GET/HEAD only;
+//    login/auth POSTs get the target-site Origin instead of the proxy origin.
+const authPatches = [
+	[
+		"error COEP header",
+		'crossOriginIsolated&&(r["Cross-Origin-Embedder-Policy"]="require-corp")',
+		'crossOriginIsolated&&(r["Cross-Origin-Embedder-Policy"]="credentialless")',
+		1,
+	],
+	[
+		"proxy COEP/COOP headers",
+		'crossOriginIsolated&&["document","iframe","worker","sharedworker","style","script"].includes(n)&&(v["Cross-Origin-Embedder-Policy"]="require-corp",v["Cross-Origin-Opener-Policy"]="same-origin")',
+		'crossOriginIsolated&&["document","iframe","worker","sharedworker","style","script"].includes(n)&&(v["Cross-Origin-Embedder-Policy"]="credentialless",v["Cross-Origin-Opener-Policy"]="same-origin-allow-popups")',
+		1,
+	],
+	[
+		"blob/data COEP/COOP headers",
+		'crossOriginIsolated&&(i["Cross-Origin-Opener-Policy"]="same-origin",i["Cross-Origin-Embedder-Policy"]="require-corp")',
+		'crossOriginIsolated&&(i["Cross-Origin-Opener-Policy"]="same-origin-allow-popups",i["Cross-Origin-Embedder-Policy"]="credentialless")',
+		1,
+	],
+	[
+		"YouTube auth Origin/Referer exception",
+		'if(t&&new URL(t.url).pathname.startsWith(c.$W.prefix)){let e=new URL((0,s.v2)(t.url));e.toString().includes("youtube.com")||(m.set("Referer",e.href),m.set("Origin",e.origin))}',
+		'if(t&&new URL(t.url).pathname.startsWith(c.$W.prefix)){let u=new URL((0,s.v2)(t.url));(!u.toString().includes("youtube.com")||!["GET","HEAD"].includes((e.method||"GET").toUpperCase()))&&(m.set("Referer",u.href),m.set("Origin",u.origin))}',
+		1,
+	],
+];
+for (const [name, marker, replacement, expected] of authPatches) {
+	const matches = source.split(marker).length - 1;
+	if (source.includes(replacement)) continue;
+	if (matches !== expected) {
+		throw new Error(
+			`Scramjet bundle format changed: expected ${expected} ${name} marker(s), found ${matches}. ` +
+				"Update scripts/prepare-scramjet.mjs for the installed scramjet version."
+		);
+	}
+	source = source.split(marker).join(replacement);
+}
+
 // The source map is not patched, so drop the reference to avoid a 404 and a
 // misleading map. The original map is still available in node_modules.
 source = source.replace(/\n\/\/# sourceMappingURL=scramjet\.all\.js\.map\s*$/, "\n");
