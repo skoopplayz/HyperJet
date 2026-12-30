@@ -31,6 +31,8 @@ use wisp_mux::packet::ConnectPacket;
 
 pub mod config;
 #[doc(hidden)]
+mod egress_pool;
+#[doc(hidden)]
 mod handle;
 #[doc(hidden)]
 mod listener;
@@ -158,6 +160,10 @@ async fn async_init() {
 
 	validate_config_cache().await;
 	log_startup_mode();
+
+	if let Some(pool) = egress_pool::POOL.as_ref() {
+		tokio::spawn(pool.clone().run());
+	}
 
 	info!(
 		"listening on {:?} with runtime flavor {:?} and socket transport {:?}",
