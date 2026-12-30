@@ -45,8 +45,8 @@ Values written by the installer are double-quoted and escaped for Compose dotenv
 | `cache.maxObjectBytes` | `33554432` (32 MiB) | Responses with a larger `Content-Length` are not cached. |
 | `cache.minMaxAgeSeconds` | `86400` | Cache-Control `max-age` threshold when the URL has no fingerprint/immutable marker. |
 | `compatibility.enabled` | `true` | Shows the Compatibility Mode link. The target only exists when the compat profile is running. |
-| `compatibility.url` | `/compat/` | Must match Neko's `NEKO_SERVER_PATH_PREFIX` and the Caddy reverse proxy. |
-| `bookmarks` | three links | Quick links on the landing page; also eligible for hover prefetch. |
+| `compatibility.url` | `/compat/` | Must match Neko's `NEKO_SERVER_PATH_PREFIX` and the Caddy reverse proxy. When Neko is not running (local demo and Render), the Node server serves `compat.html` help here. |
+| `bookmarks` | three links | Shortcut tiles on the start page; also eligible for hover prefetch. |
 
 ### Cache eligibility
 
