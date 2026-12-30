@@ -137,4 +137,34 @@ if (!epoxySource.includes("const responseHeaders = {};")) {
 	epoxySource = epoxySource.replace(epoxyResponseMarker, epoxyResponseReplacement);
 	await writeFile(epoxyBundlePath, epoxySource);
 }
+// EpoxyTransport 3.0.2 connect() has the same header-loop mismatch as
+// request(): bare-mux 2.1.9 passes WebSocket request headers as a plain object,
+// which is not iterable. The resulting TypeError is swallowed by the bare-mux
+// worker, so WebSockets stay in CONNECTING forever. Normalize them here too.
+const epoxyConnectMarker = "const wsHeaderEntries = typeof Headers";
+if (!epoxySource.includes(epoxyConnectMarker)) {
+	const connectHeaderMarker =
+		"    let headersObj = {};\n" +
+		"    for (let [key, value] of requestHeaders) {";
+	const connectHeaderReplacement =
+		"    let headersObj = {};\n" +
+		"    const wsHeaderEntries = typeof Headers === \"function\" && requestHeaders instanceof Headers\n" +
+		"      ? requestHeaders\n" +
+		"      : Array.isArray(requestHeaders)\n" +
+		"        ? requestHeaders\n" +
+		"        : typeof requestHeaders?.entries === \"function\"\n" +
+		"          ? requestHeaders.entries()\n" +
+		"          : Object.entries(requestHeaders || {});\n" +
+		"    for (let [key, value] of wsHeaderEntries) {";
+	const connectMatches = epoxySource.split(connectHeaderMarker).length - 1;
+	if (connectMatches !== 1) {
+		throw new Error(
+			`EpoxyTransport bundle format changed: expected one connect() header loop marker, found ${connectMatches}. ` +
+				"Update scripts/prepare-scramjet.mjs for the installed epoxy-transport version."
+		);
+	}
+	epoxySource = epoxySource.replace(connectHeaderMarker, connectHeaderReplacement);
+	await writeFile(epoxyBundlePath, epoxySource);
+}
+
 console.log("[hyperjet] patched EpoxyTransport header normalization");

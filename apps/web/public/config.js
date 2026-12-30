@@ -5,7 +5,7 @@ self.HYPERJET_CONFIG = Object.freeze({
 	proxy: {
 		prefix: "/scramjet/",
 		wispUrl: "/wisp/",
-		transportUrl: "/epoxy/index.mjs?v=3",
+		transportUrl: "/epoxy/index.mjs?v=4",
 		serviceWorkerUrl: "/sw.js",
 		searchTemplate: "https://duckduckgo.com/?q=%s",
 		files: {
@@ -36,9 +36,4 @@ self.HYPERJET_CONFIG = Object.freeze({
 		label: "Compatibility Mode",
 		hint: "Requires the optional compatibility profile (Neko over the same SOCKS5 egress).",
 	},
-	bookmarks: [
-		{ label: "Example", url: "https://example.com/" },
-		{ label: "Wikipedia", url: "https://en.wikipedia.org/" },
-		{ label: "Hacker News", url: "https://news.ycombinator.com/" },
-	],
 });

@@ -5,7 +5,7 @@
 	"description": "Shape of self.HYPERJET_CONFIG in apps/web/public/config.js. Loaded by the landing page, the service worker, the rewriter pool, and the hover prefetch helper.",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["version", "proxy", "features", "cache", "compatibility", "bookmarks"],
+	"required": ["version", "proxy", "features", "cache", "compatibility"],
 	"properties": {
 		"version": {
 			"const": 1,
@@ -132,19 +132,6 @@
 				"url": { "type": "string", "pattern": "^/" },
 				"label": { "type": "string" },
 				"hint": { "type": "string" }
-			}
-		},
-		"bookmarks": {
-			"type": "array",
-			"description": "Quick links shown on the landing page; hover prefetch uses their URLs.",
-			"items": {
-				"type": "object",
-				"additionalProperties": false,
-				"required": ["label", "url"],
-				"properties": {
-					"label": { "type": "string", "minLength": 1, "maxLength": 80 },
-					"url": { "type": "string", "format": "uri", "pattern": "^https?://" }
-				}
 			}
 		}
 	}
