@@ -29,7 +29,7 @@ const fastify = Fastify({
 				res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
 				res.setHeader("Origin-Agent-Cluster", "?1");
 				res.setHeader("X-Content-Type-Options", "nosniff");
-				setReferrerPolicy: res.setHeader("Referrer-Policy", "no-referrer");
+				res.setHeader("Referrer-Policy", "no-referrer");
 				res.removeHeader("X-Powered-By");
 				handler(req, res);
 			})
