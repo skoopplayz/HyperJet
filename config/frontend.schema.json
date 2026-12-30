@@ -1,0 +1,151 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://github.com/skoopplayz/HyperJet/config/frontend.schema.json",
+	"title": "HyperJet frontend runtime configuration",
+	"description": "Shape of self.HYPERJET_CONFIG in apps/web/public/config.js. Loaded by the landing page, the service worker, the rewriter pool, and the hover prefetch helper.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["version", "proxy", "features", "cache", "compatibility", "bookmarks"],
+	"properties": {
+		"version": {
+			"const": 1,
+			"description": "Schema version for HYPERJET_CONFIG."
+		},
+		"proxy": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["prefix", "wispUrl", "transportUrl", "serviceWorkerUrl", "searchTemplate", "files"],
+			"properties": {
+				"prefix": {
+					"type": "string",
+					"pattern": "^/.*/$",
+					"description": "Same-origin path prefix for proxied URLs; must match /scramjet/ in docker-compose and Caddy defaults."
+				},
+				"wispUrl": {
+					"type": "string",
+					"pattern": "^/.*",
+					"description": "Path for the WebSocket Wisp endpoint. Must match [wisp].prefix in infra/epoxy/config.toml (/wisp -> /wisp/)."
+				},
+				"transportUrl": {
+					"type": "string",
+					"pattern": "^/.*",
+					"description": "EpoxyTransport ES module path served from node_modules/@mercuryworkshop/epoxy-transport/dist."
+				},
+				"serviceWorkerUrl": {
+					"type": "string",
+					"pattern": "^/.*\\.js$",
+					"description": "Service worker script path."
+				},
+				"searchTemplate": {
+					"type": "string",
+					"format": "uri-template",
+					"pattern": "^https://.+(\\?|&)q=%s|^https://.+%s",
+					"description": "Search URL template; %s is replaced with the encodeURIComponent query."
+				},
+				"files": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["wasm", "all", "sync"],
+					"properties": {
+						"wasm": { "type": "string", "pattern": "^/.*\\.wasm$" },
+						"all": { "type": "string", "pattern": "^/.*\\.js$" },
+						"sync": { "type": "string", "pattern": "^/.*\\.js$" }
+					}
+				}
+			}
+		},
+		"features": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"binaryFastPath",
+				"edgeCache",
+				"workerRewrites",
+				"rewriteWorkers",
+				"workerUrl",
+				"hoverPrefetch",
+				"hoverPrefetchDelayMs"
+			],
+			"properties": {
+				"binaryFastPath": {
+					"type": "boolean",
+					"description": "Stream image/font/audio/video/track responses directly from BareClient plus EpoxyTransport without invoking the Scramjet rewriter."
+				},
+				"edgeCache": {
+					"type": "boolean",
+					"description": "Enable the Cache API + IndexedDB edge cache for binary media and fingerprinted scripts."
+				},
+				"workerRewrites": {
+					"type": "boolean",
+					"description": "Rewrite same-origin JavaScript in the dedicated worker pool instead of the service worker thread."
+				},
+				"rewriteWorkers": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 6,
+					"default": 3,
+					"description": "Worker pool size. Clamped to 1..6 by HyperJetRewritePool."
+				},
+				"workerUrl": {
+					"type": "string",
+					"pattern": "^/.*\\.js$",
+					"description": "Classic worker script that imports the patched Scramjet bundle and runs rewriteJs."
+				},
+				"hoverPrefetch": {
+					"type": "boolean",
+					"description": "Warm the Wisp/TLS path with a HEAD request when a [data-hyperjet-url] element is hovered or focused."
+				},
+				"hoverPrefetchDelayMs": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 5000,
+					"description": "Hover intent delay in milliseconds before prefetching."
+				}
+			}
+		},
+		"cache": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "maxEntries", "maxBytes", "maxObjectBytes", "minMaxAgeSeconds"],
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^hyperjet-edge-",
+					"description": "Cache Storage bucket name; old hyperjet-edge-* buckets are removed on activate."
+				},
+				"maxEntries": { "type": "integer", "minimum": 1 },
+				"maxBytes": { "type": "integer", "minimum": 1048576 },
+				"maxObjectBytes": { "type": "integer", "minimum": 1024 },
+				"minMaxAgeSeconds": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Cache-Control max-age threshold for responses without a fingerprint/immutable marker."
+				}
+			}
+		},
+		"compatibility": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["enabled", "url", "label", "hint"],
+			"properties": {
+				"enabled": { "type": "boolean" },
+				"url": { "type": "string", "pattern": "^/" },
+				"label": { "type": "string" },
+				"hint": { "type": "string" }
+			}
+		},
+		"bookmarks": {
+			"type": "array",
+			"description": "Quick links shown on the landing page; hover prefetch uses their URLs.",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["label", "url"],
+				"properties": {
+					"label": { "type": "string", "minLength": 1, "maxLength": 80 },
+					"url": { "type": "string", "format": "uri", "pattern": "^https?://" }
+				}
+			}
+		}
+	}
+}

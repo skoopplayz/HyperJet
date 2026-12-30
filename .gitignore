@@ -1,0 +1,16 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+**/node_modules/
+target/
+**/target/
+apps/web/public/scram/*
+!apps/web/public/scram/.gitkeep
+
+# Logs and OS files
+*.log
+.DS_Store

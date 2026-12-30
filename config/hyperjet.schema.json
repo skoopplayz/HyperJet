@@ -1,0 +1,70 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://github.com/skoopplayz/HyperJet/config/hyperjet.schema.json",
+	"title": "HyperJet deployment environment (.env)",
+	"description": "Keys accepted in the repository root .env file used by docker-compose.yml and scripts/install.sh. All values are strings, as in dotenv files. Secrets must stay out of version control.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["DOMAIN", "ACME_EMAIL"],
+	"properties": {
+		"DOMAIN": {
+			"type": "string",
+			"description": "Public DNS hostname for Caddy (ACME certificate and HTTP/3 endpoint). DNS A/AAAA must point at the VPS.",
+			"pattern": "^(?=.{1,253}$)([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
+		},
+		"ACME_EMAIL": {
+			"type": "string",
+			"format": "email",
+			"description": "Email for the ACME account used by Caddy."
+		},
+		"SOCKS5_URL": {
+			"type": "string",
+			"description": "Upstream residential SOCKS5 proxy. Accepts socks5://host:port, socks5h://host:port, or host:port (explicit port required). Empty means direct VPS sockets, for development only.",
+			"pattern": "^$|^(socks5h?://)?(?:[^@/\\s]+@)?(?:\\[[0-9A-Fa-f:]+\\]|[A-Za-z0-9._-]+):[0-9]{1,5}$"
+		},
+		"SOCKS5_USER": {
+			"type": "string",
+			"description": "Optional username override for SOCKS5_URL userinfo. Supported by epoxy-server and the compatibility wrapper."
+		},
+		"SOCKS5_PASS": {
+			"type": "string",
+			"description": "Optional password override for SOCKS5_URL userinfo. Never logged; keep .env mode 600.",
+			"writeOnly": true
+		},
+		"COMPAT_SOCKS5_URL": {
+			"type": "string",
+			"description": "Optional separate SOCKS5 endpoint for the compatibility profile. Empty means compatibility mode reuses SOCKS5_URL.",
+			"pattern": "^$|^(socks5h?://)?(?:[^@/\\s]+@)?(?:\\[[0-9A-Fa-f:]+\\]|[A-Za-z0-9._-]+):[0-9]{1,5}$"
+		},
+		"RUST_LOG": {
+			"type": "string",
+			"description": "epoxy-server log filter (error, warn, info, debug, trace, or a tracing/env_logger-style directive).",
+			"default": "info"
+		},
+		"PUBLIC_IP": {
+			"type": "string",
+			"description": "Public IPv4/IPv6 of the VPS. Used as Neko's NEKO_WEBRTC_NAT1TO1; only needed with the compat profile.",
+			"anyOf": [
+				{ "const": "" },
+				{ "format": "ipv4" },
+				{ "format": "ipv6" }
+			]
+		},
+		"NEKO_SCREEN": {
+			"type": "string",
+			"description": "Virtual desktop size for Neko, WIDTHxHEIGHT@RATE.",
+			"pattern": "^[0-9]{3,5}x[0-9]{3,5}@[0-9]{1,3}$",
+			"default": "1280x720@30"
+		},
+		"NEKO_USER_PASSWORD": {
+			"type": "string",
+			"description": "Neko non-admin member password (username: neko). Set by install.sh when compatibility is enabled.",
+			"writeOnly": true
+		},
+		"NEKO_ADMIN_PASSWORD": {
+			"type": "string",
+			"description": "Neko admin member password (username: admin). Set by install.sh when compatibility is enabled.",
+			"writeOnly": true
+		}
+	}
+}

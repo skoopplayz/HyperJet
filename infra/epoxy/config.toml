@@ -1,0 +1,60 @@
+# HyperJet epoxy-server configuration.
+#
+# Egress mode is controlled at runtime, not here:
+#   SOCKS5_URL / SOCKS5_USER / SOCKS5_PASS set  -> all TCP/UDP streams go
+#                                                   through the SOCKS5 proxy
+#   SOCKS5_URL empty                            -> direct VPS sockets (dev only)
+#
+# When SOCKS5_URL is set, hostnames are sent to the proxy unresolved so DNS
+# happens on the residential side. Literal IP targets still pass through the
+# stream policy below.
+
+[server]
+bind = [
+	"tcp",
+	"0.0.0.0:4000",
+]
+transport = "websocket"
+resolve_ipv6 = false
+tcp_nodelay = true
+file_raw_mode = false
+# Caddy sets X-Forwarded-For / X-Real-IP.
+use_real_ip_headers = true
+non_ws_response = ":3"
+max_message_size = 65536
+log_level = "INFO"
+runtime = "multithread"
+
+[wisp]
+allow_wsproxy = true
+buffer_size = 128
+prefix = "/wisp"
+wisp_v2 = true
+extensions = [
+	"udp",
+	"motd",
+]
+password_extension_required = true
+certificate_extension_required = true
+
+[stream]
+tcp_nodelay = true
+buffer_size = 131072
+allow_udp = true
+allow_wsproxy_udp = false
+dns_servers = []
+allow_direct_ip = true
+# Block localhost, multicast, and private/link-local literals. Domain names
+# resolved by the residential SOCKS5 proxy are not constrained by these flags.
+allow_loopback = false
+allow_multicast = false
+allow_global = true
+allow_non_global = false
+allow_tcp_hosts = []
+block_tcp_hosts = []
+allow_udp_hosts = []
+block_udp_hosts = []
+allow_hosts = []
+block_hosts = []
+allow_ports = []
+block_ports = []

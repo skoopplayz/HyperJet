@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>HyperJet · Not found</title>
+		<link rel="stylesheet" href="/index.css" />
+		<script src="/config.js"></script>
+		<script src="/register-sw.js"></script>
+		<script>
+			if ("serviceWorker" in navigator) {
+				registerSW().catch(() => {});
+			}
+		</script>
+	</head>
+	<body>
+		<main class="hero">
+			<p class="eyebrow">404</p>
+			<h1>This path is not on the HyperJet edge.</h1>
+			<p class="lede">
+				The address does not match a file in this deployment. Return to the launch page to open a
+				proxied site.
+			</p>
+			<p><a class="ghost-button" href="/">← HyperJet home</a></p>
+		</main>
+	</body>
+</html>

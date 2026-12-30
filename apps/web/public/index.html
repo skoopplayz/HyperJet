@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="dark" />
+		<title>HyperJet</title>
+		<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b16'/%3E%3Cpath d='M11 39 31 13l-5 17h27L33 51l4-16z' fill='%2356e1ff'/%3E%3C/svg%3E" />
+
+		<!-- Early Hints from Caddy advertise these before the HTML is parsed. -->
+		<link rel="preload" href="/scram/scramjet.all.js" as="script" />
+		<link rel="preload" href="/scram/scramjet.wasm.wasm" as="fetch" crossorigin />
+		<link rel="modulepreload" href="/epoxy/index.mjs" />
+		<link rel="preload" href="/baremux/index.js" as="script" />
+
+		<link rel="stylesheet" href="/index.css" />
+		<script src="/config.js"></script>
+		<script src="/scram/scramjet.all.js"></script>
+		<script src="/baremux/index.js"></script>
+		<script src="/search.js" defer></script>
+		<script src="/register-sw.js" defer></script>
+		<script src="/index.js" defer></script>
+		<script src="/prefetch.js" defer></script>
+	</head>
+
+	<body>
+		<div id="landing">
+			<header class="topbar">
+				<div class="brand">
+					<span class="bolt" aria-hidden="true">ϟ</span>
+					<span>HyperJet</span>
+				</div>
+				<div class="topbar-right">
+					<span id="isolation-badge" class="badge" title="Cross-origin isolation enables SharedArrayBuffer for the worker rewriter pool.">Isolation: checking</span>
+					<a id="compat-link" class="ghost-button" href="/compat/" target="_blank" rel="noopener" hidden></a>
+				</div>
+			</header>
+
+			<main class="hero">
+				<p class="eyebrow">SCRAMJET · EPOXY · WISP</p>
+				<h1>Fast, encrypted browsing through your own edge.</h1>
+				<p class="lede">
+					Binary media streams directly from the encrypted transport. Fingerprinted bundles are
+					rewritten once in a worker pool and served from local cache on the next visit.
+				</p>
+
+				<form id="sj-form" class="search" autocomplete="off">
+					<input id="sj-search-engine" type="hidden" value="" />
+					<label class="sr-only" for="sj-address">Address or search query</label>
+					<input id="sj-address" type="text" placeholder="Enter a URL or search" spellcheck="false" />
+					<button type="submit">Launch</button>
+				</form>
+
+				<div id="bookmarks" class="bookmarks" aria-label="Quick links"></div>
+
+				<p id="sj-error" class="error" role="alert"></p>
+				<pre id="sj-error-code" class="error-code"></pre>
+
+				<ul class="pipeline" aria-label="Request pipeline">
+					<li><strong>01</strong><span>Binary fast path: raw streams for images, fonts, audio, and video.</span></li>
+					<li><strong>02</strong><span>Rebuilt JS goes to Cache API + IndexedDB after its first Wasm rewrite.</span></li>
+					<li><strong>03</strong><span>Dedicated workers run Scramjet's Wasm parser off the service-worker thread.</span></li>
+					<li><strong>04</strong><span>Hover prefetch opens the Wisp path before you click.</span></li>
+				</ul>
+			</main>
+
+			<footer class="footer">
+				<span>HyperJet framework · built on Mercury Workshop Scramjet and epoxy</span>
+				<a href="https://github.com/skoopplayz/HyperJet" target="_blank" rel="noopener">Source</a>
+			</footer>
+		</div>
+
+		<section id="session-shell" class="session-shell" hidden>
+			<div class="session-bar">
+				<button id="session-home" type="button" class="ghost-button">← HyperJet</button>
+				<span id="session-url" class="session-url"></span>
+				<button id="session-reload" type="button" class="ghost-button">Reload</button>
+			</div>
+			<iframe id="sj-frame" class="session-frame" title="HyperJet session"></iframe>
+		</section>
+	</body>
+</html>

@@ -1,0 +1,189 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-labelledby="title desc">
+	<title id="title">HyperJet architecture</title>
+	<desc id="desc">Browser connects over HTTPS and HTTP/3 to Caddy. Caddy proxies web traffic to the Node web shell, Wisp WebSockets to the Rust epoxy server, and /compat to tun2socks with Neko. The service worker talks to the epoxy server through WebSocket and the epoxy server dials targets through a residential SOCKS5 proxy. Neko also shares the SOCKS5 egress.</desc>
+
+	<defs>
+		<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#070b16"/>
+			<stop offset="1" stop-color="#0d1428"/>
+		</linearGradient>
+		<linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+			<stop offset="0" stop-color="#56e1ff"/>
+			<stop offset="1" stop-color="#8b7cff"/>
+		</linearGradient>
+		<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+			<path d="M0 0 10 5 0 10z" fill="#8fb4ff"/>
+		</marker>
+		<marker id="arrowCyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+			<path d="M0 0 10 5 0 10z" fill="#56e1ff"/>
+		</marker>
+		<marker id="arrowViolet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+			<path d="M0 0 10 5 0 10z" fill="#8b7cff"/>
+		</marker>
+		<filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+			<feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity="0.35"/>
+		</filter>
+		<style>
+			.node-title { font: 700 19px Inter, Segoe UI, Arial, sans-serif; fill: #e9eefc; }
+			.node-sub { font: 400 13px Inter, Segoe UI, Arial, sans-serif; fill: #95a4c6; }
+			.node-mono { font: 500 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #b9c8ea; }
+			.label { font: 500 12px Inter, Segoe UI, Arial, sans-serif; fill: #b9c8ea; }
+			.label-strong { font: 700 12px Inter, Segoe UI, Arial, sans-serif; fill: #56e1ff; letter-spacing: 0.06em; }
+			.zone { font: 700 11px Inter, Segoe UI, Arial, sans-serif; fill: #7183aa; letter-spacing: 0.18em; }
+		</style>
+	</defs>
+
+	<rect width="1200" height="720" fill="url(#bg)"/>
+	<g opacity="0.09">
+		<path d="M0 40H1200M0 80H1200M0 120H1200M0 160H1200M0 200H1200M0 240H1200M0 280H1200M0 320H1200M0 360H1200M0 400H1200M0 440H1200M0 480H1200M0 520H1200M0 560H1200M0 600H1200M0 640H1200M0 680H1200" stroke="#80a5ff" stroke-width="1"/>
+		<path d="M40 0V720M80 0V720M120 0V720M160 0V720M200 0V720M240 0V720M280 0V720M320 0V720M360 0V720M400 0V720M440 0V720M480 0V720M520 0V720M560 0V720M600 0V720M640 0V720M680 0V720M720 0V720M760 0V720M800 0V720M840 0V720M880 0V720M920 0V720M960 0V720M1000 0V720M1040 0V720M1080 0V720M1120 0V720M1160 0V720" stroke="#80a5ff" stroke-width="1"/>
+	</g>
+
+	<text x="40" y="42" class="label-strong">HYPERJET</text>
+	<text x="130" y="42" class="label">hybrid Scramjet edge framework</text>
+
+	<!-- Browser zone -->
+	<rect x="34" y="70" width="310" height="400" rx="20" fill="#0b1224" stroke="#22335c" stroke-width="1.5"/>
+	<text x="54" y="100" class="zone">BROWSER</text>
+
+	<g filter="url(#shadow)">
+		<rect x="54" y="118" width="270" height="108" rx="14" fill="#111a30" stroke="#2b4277" stroke-width="1.5"/>
+		<text x="72" y="146" class="node-title">Landing UI + iframe</text>
+		<text x="72" y="168" class="node-sub">index.js · search.js · prefetch.js</text>
+		<text x="72" y="188" class="node-sub">register-sw.js · config.js</text>
+		<text x="72" y="208" class="node-mono">HYPERJET_CONFIG → ScramjetController</text>
+
+		<rect x="54" y="244" width="270" height="130" rx="14" fill="#111a30" stroke="#2b4277" stroke-width="1.5"/>
+		<text x="72" y="272" class="node-title">Service Worker · sw.js</text>
+		<text x="72" y="294" class="node-sub">binary fast path (destination)</text>
+		<text x="72" y="312" class="node-sub">Cache API + IndexedDB edge cache</text>
+		<text x="72" y="330" class="node-sub">worker pool · stock Scramjet fallback</text>
+		<text x="72" y="352" class="node-mono">COOP/COEP → crossOriginIsolated</text>
+
+		<rect x="54" y="392" width="126" height="60" rx="12" fill="#111a30" stroke="#2b4277" stroke-width="1.5"/>
+		<text x="68" y="416" class="node-title" style="font-size:15px">Rewriter</text>
+		<text x="68" y="434" class="node-sub" style="font-size:12px">workers × 3</text>
+		<text x="68" y="448" class="node-mono" style="font-size:11px">SharedArrayBuffer</text>
+
+		<rect x="192" y="392" width="132" height="60" rx="12" fill="#111a30" stroke="#2b4277" stroke-width="1.5"/>
+		<text x="206" y="416" class="node-title" style="font-size:15px">Epoxy transport</text>
+		<text x="206" y="434" class="node-sub" style="font-size:12px">BareMux · Wasm TLS</text>
+		<text x="206" y="448" class="node-mono" style="font-size:11px">/epoxy/index.mjs</text>
+	</g>
+
+	<!-- Caddy -->
+	<g filter="url(#shadow)">
+		<rect x="420" y="118" width="220" height="330" rx="16" fill="#111a30" stroke="#56e1ff" stroke-width="1.8"/>
+		<text x="440" y="150" class="node-title">Caddy</text>
+		<text x="440" y="172" class="node-sub">:443 h3 · h2 · h1</text>
+		<text x="440" y="192" class="node-mono">ACME TLS</text>
+		<line x1="440" y1="208" x2="620" y2="208" stroke="#22335c"/>
+		<text x="440" y="232" class="node-mono">/ → web:8080</text>
+		<text x="440" y="250" class="node-sub">COOP + COEP headers</text>
+		<text x="440" y="268" class="node-sub">103 Early Hints + Link</text>
+		<text x="440" y="294" class="node-mono">/wisp/* → epoxy:4000</text>
+		<text x="440" y="312" class="node-sub">WebSocket upgrade</text>
+		<text x="440" y="338" class="node-mono">/compat/* → tun2socks:8080</text>
+		<text x="440" y="356" class="node-sub">optional profile</text>
+		<text x="440" y="388" class="node-sub">HTTP/2/1.1 fallback</text>
+		<text x="440" y="406" class="node-sub">for non-QUIC clients</text>
+		<text x="440" y="430" class="node-mono">/healthz</text>
+	</g>
+
+	<!-- Web shell -->
+	<g filter="url(#shadow)">
+		<rect x="690" y="90" width="215" height="165" rx="14" fill="#111a30" stroke="#2b4277" stroke-width="1.5"/>
+		<text x="708" y="120" class="node-title">web · Fastify</text>
+		<text x="708" y="142" class="node-sub">:8080 static shell</text>
+		<text x="708" y="172" class="node-mono">/scram/* (patched)</text>
+		<text x="708" y="190" class="node-mono">/epoxy/* /baremux/*</text>
+		<text x="708" y="216" class="node-sub">no Wisp server here</text>
+		<text x="708" y="234" class="node-sub">security headers + /healthz</text>
+	</g>
+
+	<!-- Epoxy server -->
+	<g filter="url(#shadow)">
+		<rect x="690" y="286" width="215" height="196" rx="14" fill="#111a30" stroke="#56e1ff" stroke-width="1.8"/>
+		<text x="708" y="316" class="node-title">epoxy-server · Rust</text>
+		<text x="708" y="338" class="node-sub">Wisp v2 + UDP + MOTD</text>
+		<text x="708" y="368" class="node-mono">tokio-socks TCP</text>
+		<text x="708" y="386" class="node-sub">remote DNS hostname</text>
+		<text x="708" y="410" class="node-mono">RFC 1928 UDP ASSOCIATE</text>
+		<text x="708" y="428" class="node-sub">custom relay + control conn</text>
+		<text x="708" y="452" class="node-sub">stream policy for literals</text>
+		<text x="708" y="468" class="node-mono">SOCKS5_URL, _USER, _PASS</text>
+	</g>
+
+	<!-- Compat -->
+	<g filter="url(#shadow)">
+		<rect x="690" y="512" width="215" height="136" rx="14" fill="#111a30" stroke="#8b7cff" stroke-width="1.6" stroke-dasharray="7 5"/>
+		<text x="708" y="542" class="node-title">Compat profile</text>
+		<text x="708" y="564" class="node-sub">tun2socks + Neko Chromium</text>
+		<text x="708" y="586" class="node-mono">TUN + policy routing</text>
+		<text x="708" y="604" class="node-mono">/compat/ path prefix</text>
+		<text x="708" y="624" class="node-sub">WebRTC UDP 52000-52100</text>
+	</g>
+
+	<!-- SOCKS5 -->
+	<g filter="url(#shadow)">
+		<rect x="960" y="300" width="200" height="150" rx="16" fill="#111a30" stroke="#56e1ff" stroke-width="1.8"/>
+		<text x="980" y="332" class="node-title">Residential</text>
+		<text x="980" y="354" class="node-title">SOCKS5</text>
+		<text x="980" y="380" class="node-sub">TCP + UDP egress</text>
+		<text x="980" y="398" class="node-sub">DNS resolved remotely</text>
+		<text x="980" y="422" class="node-mono">SOCKS5_URL</text>
+	</g>
+
+	<g filter="url(#shadow)">
+		<rect x="960" y="510" width="200" height="120" rx="16" fill="#111a30" stroke="#2b4277" stroke-width="1.5"/>
+		<text x="980" y="542" class="node-title">Target sites</text>
+		<text x="980" y="566" class="node-sub">HTTPS / HTTP / WebSocket</text>
+		<text x="980" y="586" class="node-sub">DNS / UDP / media</text>
+		<text x="980" y="610" class="node-mono">internet</text>
+	</g>
+
+	<!-- Arrows -->
+	<!-- browser to caddy -->
+	<line x1="324" y1="170" x2="414" y2="170" stroke="#56e1ff" stroke-width="2.2" marker-end="url(#arrowCyan)"/>
+	<text x="334" y="158" class="label">HTTPS + HTTP/3</text>
+
+	<!-- caddy to web -->
+	<path d="M640 168 C 660 168, 670 168, 686 168" fill="none" stroke="#8fb4ff" stroke-width="2" marker-end="url(#arrow)"/>
+	<text x="638" y="152" class="label">shell</text>
+
+	<!-- SW to caddy? short label offline arrow path -->
+	<path d="M324 300 C 360 300, 380 300, 414 300" fill="none" stroke="#8b7cff" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowViolet)"/>
+	<text x="322" y="288" class="label">BareClient fetch through Epoxy</text>
+
+	<!-- caddy to epoxy -->
+	<path d="M640 330 C 662 330, 668 350, 686 360" fill="none" stroke="#56e1ff" stroke-width="2.2" marker-end="url(#arrowCyan)"/>
+	<text x="648" y="322" class="label">Wisp WS</text>
+
+	<!-- caddy to compat -->
+	<path d="M642 410 C 664 410, 666 545, 686 560" fill="none" stroke="#8b7cff" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowViolet)"/>
+	<text x="610" y="478" class="label">/compat/*</text>
+
+	<!-- epoxy to socks5 -->
+	<line x1="905" y1="370" x2="956" y2="370" stroke="#56e1ff" stroke-width="2.4" marker-end="url(#arrowCyan)"/>
+	<text x="912" y="358" class="label">SOCKS5 TCP/UDP</text>
+
+	<!-- compat to socks5 -->
+	<path d="M905 560 C 932 560, 934 438, 960 420" fill="none" stroke="#56e1ff" stroke-width="2" marker-end="url(#arrowCyan)"/>
+	<text x="918" y="500" class="label">SOCKS5</text>
+
+	<!-- socks5 to targets -->
+	<line x1="1060" y1="450" x2="1060" y2="506" stroke="#8fb4ff" stroke-width="2.2" marker-end="url(#arrow)"/>
+	<text x="1072" y="484" class="label">egress</text>
+
+	<!-- Legend / notes -->
+	<g>
+		<rect x="34" y="500" width="620" height="176" rx="16" fill="#0b1224" stroke="#22335c" stroke-width="1.5"/>
+		<text x="54" y="530" class="zone">REQUEST NOTES</text>
+		<text x="54" y="556" class="label">• Binary media: raw ReadableStream from BareClient → Response, no rewriter, cache when immutable.</text>
+		<text x="54" y="578" class="label">• Fingerprinted JS: fetched → transferred to worker pool → Scramjet Wasm rewriteJs → cached if immutable.</text>
+		<text x="54" y="600" class="label">• Caddy 103 sends Link preload hints before reverse_proxy for / and /index.html only.</text>
+		<text x="54" y="622" class="label">• Paths are preserved: /wisp/ ends with /wisp/; /compat uses Neko server path prefix.</text>
+		<text x="54" y="644" class="label">• COOP/COEP are added only to web routes, not /wisp/ or /compat/.</text>
+		<text x="54" y="666" class="label">• Neko and tun2socks share a network namespace; WebRTC UDP ports publish on tun2socks.</text>
+	</g>
+</svg>

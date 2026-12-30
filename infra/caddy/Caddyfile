@@ -1,0 +1,67 @@
+# HyperJet Caddy configuration.
+#
+# - HTTP/3 (QUIC) is enabled globally; publish TCP 80, TCP 443, and UDP 443.
+# - Web routes carry COOP/COEP for cross-origin isolation (SharedArrayBuffer).
+# - The HTML shell gets HTTP 103 Early Hints before reverse_proxy runs.
+# - /wisp/ goes straight to epoxy-server (WebSocket, path prefix preserved).
+# - /compat/ goes to Neko inside the optional tun2socks network namespace.
+#
+# Environment variables: DOMAIN, ACME_EMAIL.
+{
+	email {$ACME_EMAIL}
+	servers {
+		protocols h3 h2 h1
+	}
+}
+
+(hj_isolation) {
+	header {
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
+		Cross-Origin-Resource-Policy "same-origin"
+		Origin-Agent-Cluster "?1"
+		-Server
+	}
+}
+
+(hj_shell) {
+	import hj_isolation
+	header Link "</scram/scramjet.all.js>; rel=preload; as=script, </scram/scramjet.wasm.wasm>; rel=preload; as=fetch; crossorigin, </epoxy/index.mjs>; rel=modulepreload, </baremux/index.js>; rel=preload; as=script"
+	# Caddy sends the current headers (including Link) as a 103 interim
+	# response, then continues to reverse_proxy for the real response.
+	respond 103
+	reverse_proxy web:8080
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	handle /wisp/* {
+		reverse_proxy epoxy:4000
+	}
+
+	handle /compat {
+		reverse_proxy tun2socks:8080
+	}
+
+	handle /compat/* {
+		reverse_proxy tun2socks:8080
+	}
+
+	handle / {
+		import hj_shell
+	}
+
+	handle /index.html {
+		import hj_shell
+	}
+
+	handle {
+		import hj_isolation
+		reverse_proxy web:8080
+	}
+}

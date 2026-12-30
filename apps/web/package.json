@@ -1,0 +1,37 @@
+{
+	"name": "hyperjet-web",
+	"version": "0.1.0",
+	"description": "HyperJet web shell: Scramjet + Epoxy with binary fast path, edge cache, and worker rewriting.",
+	"type": "module",
+	"private": true,
+	"engines": {
+		"node": ">=20.0.0",
+		"npm": ">=10.0.0"
+	},
+	"scripts": {
+		"prepare:scramjet": "node scripts/prepare-scramjet.mjs",
+		"prestart": "npm run prepare:scramjet",
+		"start": "node src/index.js",
+		"check": "node --check src/index.js && node --check scripts/prepare-scramjet.mjs && node --check public/sw.js && node --check public/rewriter-worker.js && node --check public/hyperjet/cache.js && node --check public/hyperjet/rewrite-pool.js && node --check public/index.js && node --check public/prefetch.js && node --check public/register-sw.js",
+		"lint": "eslint ./src/ ./scripts/"
+	},
+	"keywords": [
+		"proxy",
+		"scramjet",
+		"epoxy",
+		"wisp"
+	],
+	"author": "HyperJet contributors; based on Mercury Workshop Scramjet-App",
+	"license": "AGPL-3.0-only",
+	"dependencies": {
+		"@fastify/static": "^9.0.0",
+		"@mercuryworkshop/bare-mux": "^2.1.9",
+		"@mercuryworkshop/epoxy-transport": "3.0.2",
+		"@mercuryworkshop/scramjet": "https://github.com/MercuryWorkshop/scramjet/releases/download/v1.1.0/mercuryworkshop-scramjet-1.1.0.tgz",
+		"fastify": "^5.7.4"
+	},
+	"devDependencies": {
+		"eslint": "^9.13.0",
+		"prettier": "^3.3.3"
+	}
+}
