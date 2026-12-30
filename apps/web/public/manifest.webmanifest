@@ -1,0 +1,17 @@
+{
+	"name": "HyperJet",
+	"short_name": "HyperJet",
+	"description": "A fast and friendly web proxy.",
+	"start_url": "/",
+	"display": "standalone",
+	"background_color": "#0b0e13",
+	"theme_color": "#4c9aff",
+	"icons": [
+		{
+			"src": "/hyperjet-mark.svg",
+			"sizes": "any",
+			"type": "image/svg+xml",
+			"purpose": "any"
+		}
+	]
+}
