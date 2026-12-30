@@ -1,6 +1,6 @@
 # Cloudflare, CAPTCHAs, and other site limits
 
-HyperJet does not solve CAPTCHAs or bypass Cloudflare automatically. Proxy pages run inside a Service Worker sandbox and often fail browser checks. This document lists the limits and the practical fallback.
+HyperJet does not solve CAPTCHAs or bypass Cloudflare automatically. Proxy pages run inside a Service Worker sandbox and often fail browser checks. This document lists the limits, observed site errors, and the practical fallback.
 
 ## What happens in normal proxy mode
 
@@ -9,6 +9,19 @@ HyperJet does not solve CAPTCHAs or bypass Cloudflare automatically. Proxy pages
 - Cloudflare can block the VPS IP or datacenter network before any page loads.
 - HyperJet detects common challenge pages and widgets in the browser shell. It shows a notice at the top of the page with **Open Compatibility Mode** and **Copy link** actions. It does not try to solve the challenge.
 - `/compat/` on a single-container demo (including Render) shows a help page because Neko is not running there.
+
+## Observed site errors and why they happen
+
+These were reproduced against the local HyperJet preview with direct egress (datacenter IP). The general cause is site-side bot/identity checks, not a single broken proxy setting.
+
+| Site | What happens | Cause | Practical fallback |
+| --- | --- | --- | --- |
+| Discord | The login page loads and the gateway WebSocket connects, but clicking **Log In** fails. `POST https://discord.com/api/v9/auth/login` returns HTTP 400 with `captcha_key: ["captcha-required"]`, `captcha_service: "hcaptcha"`. | Discord requires an hCaptcha token plus fingerprint/IP checks on login. A Service Worker proxy page cannot complete that challenge reliably. (A separate WebSocket header bug was fixed in `prepare-scramjet.mjs`, so gateway connections now open.) | Use **Compatibility Mode** (real Chromium over residential SOCKS5) to log in, or log in outside the proxy. Do not expect password-only login through the proxy page. |
+| Instagram | The proxied page renders "Page isn't available • Instagram" (Polaris error route). Network resources return 200. | Instagram rejects the proxied request/client context. The same error occurs with stock Scramjet, and a direct browser on the same machine loads the login page normally. | Use **Compatibility Mode** with residential SOCKS5, or open Instagram directly. |
+| YouTube | The home page can load through the proxy, but watch pages may stall or show "Sign in to confirm you're not a bot". Some endpoints return 403. | YouTube bot-checks the datacenter/proxy IP and request fingerprint. A direct browser on the same datacenter IP also showed "Sign in to confirm you're not a bot" on the watch page. | Use residential SOCKS5 for cleaner IP reputation and **Compatibility Mode** for playback; a proxy cannot guarantee YouTube playback. |
+| Cloudflare-protected sites | Turnstile loops, "Verify you are human", or a block page. | Target origin, TLS fingerprint, and challenge token do not match the proxy page; datacenter IPs are often blocked. | Full VPS with Compatibility Mode and residential SOCKS5; solve the challenge yourself. |
+
+The **IP masking** rule is separate from these blocks: with `SOCKS5_URL` set, target sites see the SOCKS5 exit IP (not the VPS IP); with it empty, they see the VPS/Render IP directly. Masking the IP improves reputation but does not remove CAPTCHA or site-side client checks.
 
 ## Solution: Compatibility Mode on a full VPS
 

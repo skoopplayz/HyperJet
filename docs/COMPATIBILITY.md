@@ -1,6 +1,6 @@
 # Compatibility mode (Neko over SOCKS5)
 
-Compatibility mode gives each user a real Chromium desktop for sites that reject Service Worker proxying (for example, some login and bot-check flows). It is optional and disabled by default. It is also the recommended fallback for Cloudflare Turnstile, reCAPTCHA, and hCaptcha checks; HyperJet does not solve CAPTCHAs automatically. See [CAPTCHA.md](CAPTCHA.md) for limits and setup requirements.
+Compatibility mode gives each user a real Chromium desktop for sites that reject Service Worker proxying (for example, Discord login with its hCaptcha requirement, Instagram's "Page isn't available" error inside Scramjet, and YouTube playback bot checks on datacenter IPs). It is optional and disabled by default. It is also the recommended fallback for Cloudflare Turnstile, reCAPTCHA, and hCaptcha checks; HyperJet does not solve CAPTCHAs automatically. See [CAPTCHA.md](CAPTCHA.md) for observed site errors, limits, and setup requirements.
 
 ## Cloudflare and CAPTCHA checks
 
@@ -84,5 +84,5 @@ Set `COMPAT_SOCKS5_URL` to use a different residential endpoint for Neko while t
 - The `tun2socks` wrapper uses POSIX `sh`, `od`, `tr`, and `sed` (all provided by the Alpine base image). It does not print credentials.
 - WebRTC over UDP is independent of Caddy's HTTP/3 listener on UDP 443. If UDP media ports are blocked, Neko may fail to establish video/input.
 - The Caddyfile deliberately does not add COOP/COEP headers to `/compat/*`, because Neko's WebRTC/desktop client does not need cross-origin isolation and those headers can interfere with its UI resources.
-- Compatibility mode capacity scales with VPS RAM/CPU and public IP reputation; the SOCKS5 proxy sees the traffic, but browser fingerprint and WebRTC behaviour are Neko/Chromium, not Scramjet.
+- Compatibility mode capacity scales with VPS RAM/CPU and public IP reputation; with `SOCKS5_URL` set, the SOCKS5 exit IP is what target sites see (the VPS IP is masked), but browser fingerprint and WebRTC behaviour are Neko/Chromium, not Scramjet. If `SOCKS5_URL` is empty, target sites see the VPS IP directly.
 - CAPTCHA checks are interactive. HyperJet shows a fallback notice but never solves CAPTCHAs for you. Sites can still reject a residential proxy or require manual review; see [CAPTCHA.md](CAPTCHA.md).

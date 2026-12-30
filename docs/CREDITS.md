@@ -1,6 +1,6 @@
 # Credits, upstream sources, and licenses
 
-HyperJet is a framework built on open-source work by Mercury Workshop and others. The repository keeps the upstream license text in [LICENSE](../LICENSE) and the Scramjet-App license copy in [third_party/Scramjet-App-LICENSE](../third_party/Scramjet-App-LICENSE).
+HyperJet is built on upstream work by Mercury Workshop and others. The repository keeps the upstream license text in [LICENSE](../LICENSE) and the Scramjet-App license copy in [third_party/Scramjet-App-LICENSE](../third_party/Scramjet-App-LICENSE).
 
 ## Upstream projects
 
@@ -25,7 +25,7 @@ The following files and behaviour are original to this repository (under AGPL-3.
 
 - `services/epoxy-tls/server/src/socks5.rs` — SOCKS5 configuration, TCP egress via `tokio-socks`, RFC 1928 UDP ASSOCIATE, tests.
 - SOCKS5 integration in `stream.rs`, `handle/wisp/mod.rs`, and `handle/wsproxy.rs`.
-- `apps/web/scripts/prepare-scramjet.mjs` — validates and patches the pinned Scramjet 1.1.0 bundle with an internal module hook for workers, and normalizes EpoxyTransport 3.0.2 request/response header shapes for Scramjet 1.1.0.
+- `apps/web/scripts/prepare-scramjet.mjs` — validates and patches the pinned Scramjet 1.1.0 bundle with an internal module hook for workers, and normalizes EpoxyTransport 3.0.2 request/response header shapes plus plain-object WebSocket headers for `connect()` so proxy WebSockets open.
 - `apps/web/public/sw.js`, `public/rewriter-worker.js`, `public/rewrite-host.js`, `public/hyperjet/cache.js`, `public/hyperjet/rewrite-pool.js`, `public/prefetch.js`, `public/config.js`, and the rewritten landing page/server.
 - `infra/caddy/Caddyfile`, `infra/epoxy/config.toml`, `infra/compat/` wrapper, `infra/systemd/99-hyperjet-bbr.conf`.
 - `docker-compose.yml`, `scripts/install.sh`, `config/*.schema.json`, and documentation.
