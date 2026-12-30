@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>HyperJet</title>
-		<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%230060df'/%3E%3Cpath d='M11 39 31 13l-5 17h27L33 51l4-16z' fill='%23ffffff'/%3E%3C/svg%3E" />
+		<link rel="icon" type="image/svg+xml" href="/hyperjet-mark.svg" />
 		<script>
 			(function () {
 				try {
@@ -43,46 +43,48 @@
 			<header class="browser-bar">
 				<div class="chrome-row">
 					<button type="button" id="brand-home" class="brand-button" title="HyperJet start page" aria-label="HyperJet start page">
-						<img src="/hyperjet-logo.svg" alt="HyperJet" class="brand-logo" />
+						<img src="/hyperjet-mark.svg" alt="HyperJet" class="brand-logo" />
 					</button>
 
 					<nav class="nav-group" aria-label="Browser navigation">
 						<button type="button" id="nav-back" class="nav-button" title="Back" aria-label="Back" disabled>
-							<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
 						</button>
 						<button type="button" id="nav-forward" class="nav-button" title="Forward" aria-label="Forward" disabled>
-							<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
 						</button>
 						<button type="button" id="nav-reload" class="nav-button" title="Reload" aria-label="Reload" disabled>
-							<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54" /><path d="M13 2.5v3.2h-3.2" /></svg>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
 						</button>
 						<button type="button" id="nav-home" class="nav-button" title="Start page" aria-label="Start page">
-							<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 3l5.5 4.5" /><path d="M4 7v5.5h8V7" /></svg>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" /><path d="M10 21v-6h4v6" /></svg>
 						</button>
 					</nav>
 
 					<form id="sj-form" class="address-form" autocomplete="off">
 						<span class="address-icon" aria-hidden="true">
-							<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2" /><path d="m10.2 10.2 3.3 3.3" /></svg>
+							<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5" /><path d="m20.5 20.5-4.2-4.2" /></svg>
 						</span>
 						<label class="sr-only" for="sj-address">Address or search query</label>
 						<input id="sj-address" type="text" placeholder="Search or enter address" spellcheck="false" />
-						<button type="submit" class="address-go">Go</button>
+						<button type="submit" class="address-go" title="Go" aria-label="Go">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+						</button>
 					</form>
 
 					<div class="chrome-actions">
 						<button type="button" id="theme-toggle" class="icon-button" title="Toggle dark mode" aria-label="Toggle dark mode">
-							<svg class="icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.8A5.6 5.6 0 0 1 6.2 2.8a5.6 5.6 0 1 0 7 7Z" /></svg>
-							<svg class="icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.7" /><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" /></svg>
+							<svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>
+							<svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
 						</button>
 						<button type="button" id="settings-button" class="icon-button" title="Settings" aria-label="Open settings">
-							<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" /><circle cx="5.5" cy="4" r="1.4" fill="currentColor" /><circle cx="10" cy="8" r="1.4" fill="currentColor" /><circle cx="6.5" cy="12" r="1.4" fill="currentColor" /></svg>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9" /><path d="M14 17H5" /><circle cx="17" cy="17" r="3" /><circle cx="7" cy="7" r="3" /></svg>
 						</button>
 					</div>
 				</div>
 
 				<div id="challenge-bar" class="challenge-bar" role="status" hidden>
-					<svg class="challenge-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 1.8 13h12.4z" /><path d="M8 6v3.2M8 11.2v.2" /></svg>
+					<svg class="challenge-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
 					<span id="challenge-text" class="challenge-text"></span>
 					<a id="challenge-compat" class="bar-button primary" href="/compat/" target="_blank" rel="noopener">Open Compatibility Mode</a>
 					<button type="button" id="challenge-copy" class="bar-button">Copy link</button>
@@ -93,32 +95,21 @@
 			<main id="start-page" class="start-page">
 				<div class="start-inner">
 					<img src="/hyperjet-logo.svg" alt="HyperJet" class="start-logo" />
-					<p class="start-subtitle">Simple, private browsing through your own edge.</p>
 
 					<form id="start-form" class="start-search" autocomplete="off">
 						<span class="address-icon" aria-hidden="true">
-							<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2" /><path d="m10.2 10.2 3.3 3.3" /></svg>
+							<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5" /><path d="m20.5 20.5-4.2-4.2" /></svg>
 						</span>
 						<label class="sr-only" for="start-address">Search or enter a web address</label>
 						<input id="start-address" type="text" placeholder="Search with DuckDuckGo or type a URL" spellcheck="false" />
-						<button type="submit">Search</button>
+						<button type="submit" title="Search" aria-label="Search">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+						</button>
 					</form>
-
-					<div id="bookmarks" class="quick-links" aria-label="Shortcuts"></div>
 
 					<p id="sj-error" class="error" role="alert"></p>
 					<pre id="sj-error-code" class="error-code"></pre>
-
-					<div class="start-meta">
-						<span id="isolation-badge" class="chip">Isolation: checking</span>
-						<a id="compat-link" class="chip" href="/compat/" target="_blank" rel="noopener" hidden></a>
-					</div>
 				</div>
-
-				<footer class="start-footer">
-					<span>HyperJet · open-source web proxy</span>
-					<span><a href="https://github.com/skoopplayz/HyperJet" target="_blank" rel="noopener">Source</a></span>
-				</footer>
 			</main>
 
 			<section id="session-shell" class="session-shell" hidden aria-label="Browser viewport">
@@ -129,7 +120,9 @@
 			<aside id="settings-panel" class="settings-panel" role="dialog" aria-modal="true" aria-label="Settings" hidden>
 				<div class="panel-header">
 					<h2>Settings</h2>
-					<button type="button" id="settings-close" class="panel-close" aria-label="Close settings" title="Close settings">×</button>
+					<button type="button" id="settings-close" class="panel-close" aria-label="Close settings" title="Close settings">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+					</button>
 				</div>
 
 				<section class="settings-section">
@@ -181,7 +174,7 @@
 					<h3>Status</h3>
 					<p id="settings-isolation" class="settings-note">Isolation: checking</p>
 					<p class="settings-note">Rewriter workers: <span id="settings-workers">3</span></p>
-					<a class="settings-link" href="https://github.com/skoopplayz/HyperJet" target="_blank" rel="noopener">HyperJet on GitHub</a>
+					<p class="settings-note">IP masking: traffic leaves through your SOCKS5 exit IP when configured; otherwise it uses the host IP directly.</p>
 				</section>
 			</aside>
 		</div>
