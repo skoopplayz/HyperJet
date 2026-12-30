@@ -21,8 +21,11 @@ use wisp_mux::{
 };
 
 use crate::{
+	egress_pool,
 	route::WispStreamWrite,
-	socks5::{Socks5UdpStream, SOCKS5},
+	socks5::{
+		connect_tcp_with_failover, connect_udp_with_failover, Socks5UdpStream, SOCKS5,
+	},
 	CONFIG, RESOLVER,
 };
 
@@ -219,7 +222,7 @@ impl ClientStream {
 		// happens on the residential side. All host, port, and stream-type
 		// policy checks above still apply. IP-based restrictions can only be
 		// checked locally for literal IP targets.
-		if SOCKS5.is_some() {
+		if SOCKS5.is_some() || egress_pool::pool_enabled() {
 			if let Ok(ip) = IpAddr::from_str(&packet.host) {
 				if !ip_permitted(ip) {
 					return Ok(ResolvedPacket::Blocked);
@@ -262,9 +265,8 @@ impl ClientStream {
 	pub async fn connect(packet: ConnectPacket) -> anyhow::Result<Self> {
 		match packet.stream_type {
 			StreamType::Tcp => {
-				if let Some(proxy) = SOCKS5.as_ref() {
-					let stream = proxy
-						.connect_tcp(&packet.host, packet.port)
+				if SOCKS5.is_some() || egress_pool::pool_enabled() {
+					let stream = connect_tcp_with_failover(&packet.host, packet.port)
 						.await
 						.with_context(|| {
 							format!("failed to connect to {}:{} through SOCKS5", packet.host, packet.port)
@@ -291,9 +293,8 @@ impl ClientStream {
 					return Ok(ClientStream::Blocked);
 				}
 
-				if let Some(proxy) = SOCKS5.as_ref() {
-					let stream = proxy
-						.connect_udp(&packet.host, packet.port)
+				if SOCKS5.is_some() || egress_pool::pool_enabled() {
+					let stream = connect_udp_with_failover(&packet.host, packet.port)
 						.await
 						.with_context(|| {
 							format!("failed to open UDP ASSOCIATE to {}:{} through SOCKS5", packet.host, packet.port)
