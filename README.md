@@ -17,6 +17,7 @@ The repository is a template: clone it onto a VPS, provide a domain and a SOCKS5
 | HTTP/3 and BBR | Caddy listens with `h3 h2 h1`; the installer optionally enables TCP BBR with the `fq` qdisc. | `infra/caddy/Caddyfile`, `infra/systemd/99-hyperjet-bbr.conf`, `scripts/install.sh` |
 | SOCKS5 egress | A fork of the Rust `epoxy-server` sends TCP via `tokio-socks` and UDP via a built-in RFC 1928 `UDP ASSOCIATE` implementation. Hostnames go to the proxy unresolved so DNS happens on the residential side. | `services/epoxy-tls/server/src/socks5.rs`, `stream.rs` |
 | Compatibility fallback | An optional Compose profile runs Neko Chromium behind `tun2socks`, using the same SOCKS5 credentials. Reachable at `/compat/` only when the profile is enabled. | `docker-compose.yml`, `infra/compat/` |
+| Browser shell | Boxy Firefox-style top bar with navigation, address bar, Chrome-style start page, HyperJet wordmark logo, dark mode, settings, cache controls, and a challenge notice that points to Compatibility Mode. | `apps/web/public/index.html`, `apps/web/public/index.css`, `apps/web/public/index.js`, `apps/web/public/hyperjet-logo.svg`, `apps/web/public/compat.html` |
 
 These are design changes, not benchmark claims. No comparative benchmark suite is included in this repository; see [docs/architecture.md](docs/architecture.md) for the exact behaviour and limits of each path.
 
@@ -25,7 +26,7 @@ These are design changes, not benchmark claims. No comparative benchmark suite i
 ```text
 .
 ├── apps/web/                 # Scramjet-App based shell, service worker, worker pool, cache, Node static server
-│   ├── public/               # config.js, sw.js, rewriter-worker.js, rewrite-host.js, hyperjet/*, UI
+│   ├── public/               # config.js, sw.js, rewrite-host.js, hyperjet-logo.svg, compat.html, UI
 │   ├── scripts/              # prepare-scramjet.mjs (patch pinned bundle), smoke-rewriter.mjs
 │   └── src/index.js          # Fastify static server (COOP/COEP, /epoxy/, /baremux/, /scram/, /healthz)
 ├── services/epoxy-tls/       # Pruned epoxy-tls fork: Rust Wisp server + wisp-mux crate
@@ -37,6 +38,9 @@ These are design changes, not benchmark claims. No comparative benchmark suite i
 ├── config/                   # JSON Schemas for deployment .env and frontend config
 ├── docs/                     # architecture, configuration, compatibility, credits, diagram
 ├── scripts/install.sh        # One-command VPS installer
+├── infra/render/             # Caddyfile and start script for the single-container Render demo
+├── Render.Dockerfile         # "HyperJet on Render" Docker image
+├── render.yaml               # Render Blueprint for the demo service
 ├── docker-compose.yml
 ├── .env.example
 └── LICENSE                   # AGPL-3.0-only
@@ -139,6 +143,32 @@ How it works:
 
 See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for credentials, ports, and caveats. Compatibility mode is a full remote browser per user and uses substantially more server RAM than the Scramjet pipeline.
 
+## Cloudflare and CAPTCHA checks
+
+Normal proxy pages run inside a Service Worker and usually cannot finish Cloudflare Turnstile, reCAPTCHA, or hCaptcha checks. HyperJet detects common challenge pages and widgets and shows a notice with **Open Compatibility Mode** and **Copy link** actions. It does **not** solve CAPTCHAs automatically.
+
+For the best chance of passing a check, you need:
+
+- a residential SOCKS5 proxy (`SOCKS5_URL`, `SOCKS5_USER`, `SOCKS5_PASS`);
+- the compatibility profile enabled with `scripts/install.sh --with-compatibility` or `docker compose --profile compat up -d --build`;
+- `PUBLIC_IP` set and UDP ports `52000-52100` open for Neko's WebRTC stream;
+- a SOCKS5 provider that allows UDP ASSOCIATE, not only TCP CONNECT.
+
+Open `/compat/`, sign in to the remote Chromium desktop, and solve the challenge yourself. Datacenter IPs and non-residential proxies can still be blocked, and no proxy can guarantee a CAPTCHA pass. See [docs/CAPTCHA.md](docs/CAPTCHA.md) for the full limit list and solutions.
+
+On local and single-container Render deployments, `/compat/` serves a help page because Neko is not running there.
+
+## Deploy the demo to Render
+
+The repository includes a Render Blueprint for the **HyperJet on Render** demo (service name `hyperjet-on-render`).
+
+1. Push this repository to GitHub.
+2. In the Render dashboard, choose **New → Blueprint** and connect `skoopplayz/HyperJet` on branch `main`.
+3. Apply `render.yaml`. The Dockerfile is `./Render.Dockerfile` and the health check is `/healthz`.
+4. Open the generated `https://<service>.onrender.com/` URL.
+
+The Render service runs Caddy, the Node web shell, and the Rust epoxy-server in one container. It uses direct egress unless you set `SOCKS5_URL` in the Render dashboard. It cannot run the Neko compatibility desktop, so CAPTCHA-blocked sites need the full Docker Compose stack on a VPS. Free Render services sleep after inactivity. See [docs/RENDER.md](docs/RENDER.md) for details.
+
 ## Limits and operational notes
 
 - **Domain egress and IP rules:** with `SOCKS5_URL` set, epoxy-server sends hostnames to the SOCKS5 proxy for remote DNS. IP allow/block checks in `infra/epoxy/config.toml` only apply to literal IP targets; domain-based policy lists are not DNS-resolved locally.
@@ -147,6 +177,7 @@ See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for credentials, ports, and c
 - **Early Hints:** only `/` and `/index.html` emit `103`. Proxied page responses are generated by the Service Worker and are outside Caddy's reach.
 - **HTTP/3:** requires UDP 443 to be open end to end. Clients that cannot use QUIC fall back to HTTP/2 or HTTP/1.1 through Caddy.
 - **BBR:** requires a kernel with the `tcp_bbr` module and root permission. OpenVZ/containerized VPS kernels may not allow changing TCP congestion control; the installer warns instead of failing.
+- **CAPTCHA checks:** HyperJet does not solve CAPTCHAs. Normal proxy pages can fail Cloudflare Turnstile, reCAPTCHA, and hCaptcha; use Compatibility Mode on a full VPS with a residential SOCKS5 proxy and solve the check yourself. The Render demo cannot run Compatibility Mode. See [docs/CAPTCHA.md](docs/CAPTCHA.md).
 - **Rewriter compatibility:** `apps/web/scripts/prepare-scramjet.mjs` pins Scramjet `1.1.0` and EpoxyTransport `3.0.2`, checks exact internal markers, and patches them. The Scramjet patch exposes an internal module hook for the rewriter workers. The EpoxyTransport patch accepts plain-object request headers and returns response headers as a map that Scramjet can read. Upgrading either package requires updating that script and `public/rewriter-worker.js` together. `config.js` adds a version query to the transport URL (`?v=3`) so browsers do not keep using a stale cached transport module.
 - **No Docker in CI here:** Dockerfile and Compose files are provided as templates. Build and run them on a Docker-capable host; see [docs/architecture.md](docs/architecture.md#verification-status) for which checks were run locally.
 
@@ -191,6 +222,8 @@ docker compose up -d --build
 - [Architecture and verification status](docs/architecture.md)
 - [Configuration reference](docs/CONFIGURATION.md)
 - [Compatibility mode](docs/COMPATIBILITY.md)
+- [Cloudflare, CAPTCHA, and site limits](docs/CAPTCHA.md)
+- [HyperJet on Render](docs/RENDER.md)
 - [Credits and upstream licenses](docs/CREDITS.md)
 - [Deployment schema](config/hyperjet.schema.json) and [frontend schema](config/frontend.schema.json)
 

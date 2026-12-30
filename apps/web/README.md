@@ -8,11 +8,14 @@ This directory is based on [MercuryWorkshop/Scramjet-App](https://github.com/Mer
 - `scripts/prepare-scramjet.mjs` — copies the pinned Scramjet 1.1.0 browser bundle into `public/scram/`, verifies internal module markers, injects `globalThis.$hyperjetRequire` for the rewriter workers, and patches EpoxyTransport 3.0.2 so request and response headers match the formats Scramjet 1.1.0 sends and expects.
 - `scripts/smoke-rewriter.mjs` — Node VM smoke test that loads the patched bundle and rewrites a small JS module through the Wasm rewriter.
 - `public/sw.js` — Service Worker. Routes Scramjet-prefixed requests, streams binary destinations directly, asks the shell page's worker pool to rewrite scripts, uses the edge cache when eligible, and falls back to stock Scramjet.
+- `public/index.html`, `public/index.css`, `public/index.js` — boxy browser shell: white top bar in light mode, navigation controls, address bar, Chrome-style start page with the HyperJet wordmark logo, dark mode, settings panel, cache controls, and a CAPTCHA/Cloudflare notice that links to Compatibility Mode.
+- `public/hyperjet-logo.svg` — HyperJet wordmark logo (inverted automatically in dark mode).
+- `public/compat.html` — help page served at `/compat/` when the compatibility desktop is not running. Production Caddy sends `/compat/*` to Neko instead when the compat profile is enabled.
 - `public/rewriter-worker.js`, `public/hyperjet/rewrite-pool.js` — dedicated worker rewriter and pool with SharedArrayBuffer slot counters.
 - `public/rewrite-host.js` — page-side host for the worker pool. The shell page receives rewrite jobs from `sw.js` over a `MessageChannel`; Chromium does not expose `Worker` inside `ServiceWorkerGlobalScope`.
 - `public/hyperjet/cache.js` — Cache API + IndexedDB edge cache with LRU pruning.
 - `public/config.js` — `self.HYPERJET_CONFIG` documented by `config/frontend.schema.json`.
-- `public/index.html`, `index.css`, `index.js`, `prefetch.js`, `register-sw.js`, `search.js`, `404.html` — landing shell and hover prefetch. `index.html` loads `/hyperjet/rewrite-pool.js` and `/rewrite-host.js` before the shell scripts.
+- `public/prefetch.js`, `public/register-sw.js`, `public/search.js`, `public/404.html` — hover prefetch, Service Worker registration, URL/search parsing, and the not-found page. `index.html` loads `/hyperjet/rewrite-pool.js` and `/rewrite-host.js` before the shell scripts.
 
 ## Scripts
 
