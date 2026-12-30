@@ -310,14 +310,16 @@ pub async fn connect_tcp_with_failover(host: &str, port: u16) -> Result<Socks5St
 	if let Some(pool) = egress_pool::POOL.as_ref() {
 		let attempts = pool.healthy().await.len().clamp(1, 3);
 		for _ in 0..attempts {
-			let Some(node) = pool.pick().await else {
+			// Sticky per hostname so GET /login and POST /login leave through
+			// the same residential IP unless that node fails.
+			let Some(node) = pool.pick_for(host).await else {
 				break;
 			};
 			let config = Socks5Config::from_host_port(&node.host, node.port)?;
 			match config.connect_tcp(host, port).await {
 				Ok(stream) => return Ok(stream),
 				Err(err) => {
-					pool.record_failure();
+					pool.mark_failed(host, &node).await;
 					warn!("free pool node {} failed for {host}:{port}: {err:#}", node.describe());
 					last_error = Some(err);
 				}
@@ -349,14 +351,14 @@ pub async fn connect_udp_with_failover(host: &str, port: u16) -> Result<Socks5Ud
 	if let Some(pool) = egress_pool::POOL.as_ref() {
 		let attempts = pool.healthy().await.len().clamp(1, 3);
 		for _ in 0..attempts {
-			let Some(node) = pool.pick().await else {
+			let Some(node) = pool.pick_for(host).await else {
 				break;
 			};
 			let config = Socks5Config::from_host_port(&node.host, node.port)?;
 			match config.connect_udp(host, port).await {
 				Ok(stream) => return Ok(stream),
 				Err(err) => {
-					pool.record_failure();
+					pool.mark_failed(host, &node).await;
 					warn!("free pool node {} failed UDP for {host}:{port}: {err:#}", node.describe());
 					last_error = Some(err);
 				}

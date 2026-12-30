@@ -20,6 +20,8 @@
 		"egress-error": "The proxy egress refused or dropped the connection.",
 		"http-block": "The site returned 403 or 503 to the proxy network.",
 		challenge: "The site presented an anti-bot or CAPTCHA check that cannot finish inside a proxy page.",
+		"auth-wall":
+			"This sign-in flow blocks Service Worker proxy pages. Use Compatibility Mode (a real Chromium desktop over your SOCKS5 egress) to finish signing in.",
 		"launch-error": "HyperJet could not open this address.",
 		unknown: "This page failed to load through the active tier.",
 	};
@@ -212,7 +214,7 @@
 		reloadTarget(target);
 	}
 
-	async function reportError(reasonKey, detail, { auto = true } = {}) {
+	async function reportError(reasonKey, detail, { auto = true, preferCompat = false } = {}) {
 		if (sessionShell && sessionShell.hidden) return;
 		const target = currentTarget();
 		if (!target) return;
@@ -232,7 +234,10 @@
 		if (parts.retry) parts.retry.focus();
 
 		const compat = compatConfig();
-		const next = Tiers.nextTier(tier);
+		// Hard auth/OAuth walls jump straight to Neko Compatibility Mode instead
+		// of trying the stock rewrite tier first.
+		let next = Tiers.nextTier(tier);
+		if (preferCompat && compat.enabled && tier < 3) next = 3;
 		const canFallback = auto && !manual && tier < 3 && !(next === 3 && !compat.enabled);
 		if (!canFallback) {
 			parts.timer.textContent = "";
@@ -241,7 +246,9 @@
 		let remaining = AUTO_FALLBACK_SECONDS;
 		const updateTimer = () => {
 			parts.timer.textContent =
-				"Falling back to " + Tiers.tierLabel(next) + " in " + remaining + "s. Press Retry or pick a tier to stop.";
+				next === 3
+					? "Opening " + compat.label + " in " + remaining + "s. Press Retry or pick a tier to stop."
+					: "Falling back to " + Tiers.tierLabel(next) + " in " + remaining + "s. Press Retry or pick a tier to stop.";
 		};
 		updateTimer();
 		active.timer = setInterval(() => {
@@ -298,7 +305,8 @@
 			const key = target + ":challenge";
 			if (key !== lastChallengeKey) {
 				lastChallengeKey = key;
-				reportError("challenge", "Anti-bot or CAPTCHA check detected at " + target, { auto: true });
+				const preferCompat = /accounts\.google\.com|accounts\.spotify\.com\/login/i.test(String(target || ""));
+				reportError("challenge", "Anti-bot or CAPTCHA check detected at " + target, { auto: true, preferCompat });
 			}
 			return;
 		}
@@ -326,6 +334,13 @@
 			const target = currentTarget();
 			if (data.url && target && !String(data.url).includes(Tiers.hostOf(target))) return;
 			reportError(classifyError(data.reason || data.message), String(data.reason || data.message || ""), { auto: true });
+		} else if (data.type === "hyperjet:auth-wall") {
+			const target = currentTarget();
+			if (!data.hard && data.url && target && !String(data.url).includes(Tiers.hostOf(target))) return;
+			reportError("auth-wall", String(data.reason || "This sign-in flow needs Compatibility Mode."), {
+				auto: true,
+				preferCompat: true,
+			});
 		}
 	}
 

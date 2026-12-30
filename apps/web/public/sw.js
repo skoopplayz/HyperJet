@@ -29,6 +29,57 @@ const scramjetCore = typeof self.$hyperjetRequire === "function" ? self.$hyperje
 
 const edge = HJ.features.edgeCache ? new HyperJetEdgeCache(HJ.cache) : null;
 
+/**
+ * Remove cookie attributes that make browsers reject or drop a cookie on the
+ * proxy origin. The virtual per-origin jar still scopes the cookie by URL.
+ */
+function sanitizeSetCookie(raw, url) {
+	const text = String(raw || "");
+	const parts = text.split(";");
+	if (!parts.length || !parts[0].trim()) return text;
+	const out = [parts[0].trim()];
+	for (let i = 1; i < parts.length; i++) {
+		const attr = parts[i].trim();
+		if (!attr) continue;
+		const eq = attr.indexOf("=");
+		const name = (eq === -1 ? attr : attr.slice(0, eq)).trim().toLowerCase();
+		if (name === "domain" || name === "partitioned") continue;
+		if (name === "samesite") {
+			out.push("SameSite=Lax");
+			continue;
+		}
+		out.push(attr);
+	}
+	return out.join("; ");
+}
+
+// Virtualize Set-Cookie into Scramjet's per-origin jar with sanitized flags,
+// and make sure messages sent to proxied pages carry the same sanitized value.
+function installCookieVirtualization() {
+	const store = scramjet.cookieStore;
+	if (store && typeof store.setCookies === "function") {
+		const originalSetCookies = store.setCookies.bind(store);
+		store.setCookies = (cookies, url) => {
+			const list = Array.isArray(cookies) ? cookies : [cookies];
+			return originalSetCookies(
+				list.map((cookie) => sanitizeSetCookie(cookie, url)),
+				url
+			);
+		};
+	}
+	if (typeof scramjet.dispatch === "function") {
+		const originalDispatch = scramjet.dispatch.bind(scramjet);
+		scramjet.dispatch = (client, message) => {
+			if (message && message.scramjet$type === "cookie" && message.cookie) {
+				message = { ...message, cookie: sanitizeSetCookie(message.cookie, message.url) };
+			}
+			return originalDispatch(client, message);
+		};
+	}
+}
+
+installCookieVirtualization();
+
 // Active fallback tier reported by the shell. Tier 2 uses the stock Scramjet
 // rewrite path only (no worker rewrite, no binary fast path, no edge cache).
 let runtimeTier = 1;
@@ -45,6 +96,33 @@ function devEmit(payload) {
 }
 
 const BINARY_DESTINATIONS = new Set(["image", "font", "audio", "video", "track"]);
+
+// Auth, login, OAuth, CAPTCHA, and API traffic must never be replayed from the
+// edge cache. This pattern is checked against the decoded target URL.
+const AUTH_URL_PATTERN = /(accounts\.google\.com|spotify\.com\/api|discord\.com\/api|instagram\.com\/api|oauth|login|signin|auth|token|csrf|captcha|turnstile)/i;
+
+// Destinations whose response body needs Scramjet's HTML/CSS/JS rewriter.
+// Other destinations (fetch/XHR, images, media) can use the direct live path.
+const REWRITE_DESTINATIONS = new Set(["document", "iframe", "script", "worker", "sharedworker", "style"]);
+
+// Hard anti-bot / OAuth walls that need Neko Compatibility Mode handoff.
+const HARD_AUTH_WALLS = [
+	{
+		host: "accounts.google.com",
+		test: () => true,
+		reason: "Google Accounts blocks sign-in inside Service Worker proxy pages. Use Compatibility Mode to sign in.",
+	},
+	{
+		host: "accounts.spotify.com",
+		test: (path) => /\/login(?:[/?#]|$)/i.test(path),
+		reason: "Spotify login blocks Service Worker proxy pages. Use Compatibility Mode to sign in.",
+	},
+];
+const AUTH_FAILURE_WINDOW_MS = 60000;
+const AUTH_FAILURE_THRESHOLD = 2;
+const AUTH_WALL_THROTTLE_MS = 15000;
+const authFailureWindows = new Map();
+const authWallNotifiedAt = new Map();
 
 // Headers from the target that must never reach the browser. Same intent as
 // Scramjet's SEC_HEADERS plus hop-by-hop and origin-policy headers that would
@@ -204,9 +282,11 @@ async function handleRequest(event) {
 		ctx = parseProxyRequest(request);
 		if (!ctx) return scramjet.fetch(event);
 
+		event.waitUntil(trackHardAuth(request, ctx));
 		const produce = () => produceResponse(event, ctx);
 		const plan = planRequest(request, ctx);
 		const response = edge && plan ? await edge.fetchAndCache(event, plan, produce) : await produce();
+		event.waitUntil(trackAuthFailures(request, ctx, response));
 		emitNetwork(request, ctx, response, started, null);
 		return response;
 	} catch (err) {
@@ -326,8 +406,14 @@ function parseProxyRequest(request) {
 	};
 }
 
+function shouldBypassEdge(request, ctx) {
+	return request.method !== "GET" || AUTH_URL_PATTERN.test(ctx.targetUrl);
+}
+
 function planRequest(request, ctx) {
 	if (!edge || runtimeTier === 2 || request.method !== "GET") return null;
+	// Never let a cached CSRF token, nonce, or session payload answer auth traffic.
+	if (AUTH_URL_PATTERN.test(ctx.targetUrl)) return null;
 	if (request.headers.has("range")) return null;
 	if (request.cache === "no-store") return null;
 	const bypassLookup = request.cache === "reload" || request.cache === "no-cache";
@@ -359,13 +445,29 @@ function planRequest(request, ctx) {
 
 async function produceResponse(event, ctx) {
 	const request = event.request;
+	const auth = AUTH_URL_PATTERN.test(ctx.targetUrl);
+
+	if (shouldBypassEdge(request, ctx)) {
+		// Non-GET and auth/login/API/captcha URLs always go live. They never
+		// read or write the edge cache.
+		if (REWRITE_DESTINATIONS.has(ctx.destination)) {
+			const override = auth ? requestWithAuthReferrer(request, ctx) : request;
+			return stockScramjetFetch(event, override);
+		}
+		try {
+			return await fetchLiveBypass(event, ctx, auth);
+		} catch (err) {
+			console.warn("[hyperjet] live bypass failed, using stock fetch:", err?.message || err);
+			return stockScramjetFetch(event, auth ? requestWithAuthReferrer(request, ctx) : request);
+		}
+	}
 
 	if (runtimeTier !== 2 && HJ.features.workerRewrites && ctx.destination === "script" && request.method === "GET") {
 		try {
 			return await fetchScriptWithWorker(event, ctx);
 		} catch (err) {
 			console.warn("[hyperjet] worker rewrite failed, using stock rewriter:", err?.message || err);
-			return scramjet.fetch(event);
+			return stockScramjetFetch(event, request);
 		}
 	}
 
@@ -374,11 +476,132 @@ async function produceResponse(event, ctx) {
 			return await fetchBinaryFast(event, ctx);
 		} catch (err) {
 			console.warn("[hyperjet] binary fast path failed, using stock fetch:", err?.message || err);
-			return scramjet.fetch(event);
+			return stockScramjetFetch(event, request);
 		}
 	}
 
-	return scramjet.fetch(event);
+	return stockScramjetFetch(event, request);
+}
+
+function proxyUrlFor(targetUrl) {
+	const prefix = scramjet.config?.prefix || HJ.proxy.prefix;
+	if (scramjetCore && typeof scramjetCore.hD === "function") {
+		try {
+			return location.origin + prefix + scramjetCore.hD(String(targetUrl));
+		} catch {}
+	}
+	return location.origin + prefix + encodeURIComponent(String(targetUrl));
+}
+
+function authReferrerTarget(request, ctx) {
+	const clientTarget = request.referrer ? unrewriteToUrl(request.referrer) : null;
+	if (clientTarget && clientTarget.origin === ctx.target.origin) return clientTarget.href;
+	if (clientTarget) return clientTarget.origin + "/";
+	return ctx.target.origin + "/";
+}
+
+function requestWithAuthReferrer(request, ctx) {
+	if (!AUTH_URL_PATTERN.test(ctx.targetUrl)) return request;
+	try {
+		return new Request(request, { referrer: proxyUrlFor(authReferrerTarget(request, ctx)) });
+	} catch {
+		return request;
+	}
+}
+
+function stripBrowserSetCookie(response) {
+	if (!response || !response.headers || !response.headers.has("set-cookie")) return response;
+	const headers = new Headers(response.headers);
+	headers.delete("set-cookie");
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
+}
+
+async function stockScramjetFetch(event, requestOverride) {
+	const request = requestOverride || event.request;
+	const response = await scramjet.fetch({ request, clientId: event.clientId });
+	return stripBrowserSetCookie(response);
+}
+
+function isHardAuthWall(target) {
+	const host = target.hostname.toLowerCase();
+	for (const wall of HARD_AUTH_WALLS) {
+		if (host === wall.host && wall.test(target.pathname + target.search)) return wall.reason;
+	}
+	return "";
+}
+
+async function notifyAuthWall(url, reason, hard = true) {
+	let key = String(url || "") + "|" + String(reason || "");
+	try {
+		key = new URL(url).hostname.toLowerCase() + "|" + String(reason || "");
+	} catch {}
+	const now = Date.now();
+	if (now - (authWallNotifiedAt.get(key) || 0) < AUTH_WALL_THROTTLE_MS) return;
+	authWallNotifiedAt.set(key, now);
+	if (authWallNotifiedAt.size > 200) {
+		for (const [entry, ts] of authWallNotifiedAt) {
+			if (now - ts > AUTH_WALL_THROTTLE_MS) authWallNotifiedAt.delete(entry);
+		}
+	}
+	try {
+		const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+		for (const client of clients) {
+			try {
+				client.postMessage({
+					type: "hyperjet:auth-wall",
+					url,
+					reason,
+					hard,
+					tier: runtimeTier,
+				});
+			} catch {}
+		}
+	} catch {}
+}
+
+async function trackHardAuth(request, ctx) {
+	const reason = isHardAuthWall(ctx.target);
+	if (!reason) return;
+	const navigation =
+		ctx.destination === "document" || ctx.destination === "iframe" || request.mode === "navigate";
+	const authPost = request.method !== "GET" && request.method !== "HEAD" && AUTH_URL_PATTERN.test(ctx.targetUrl);
+	if (navigation || authPost) {
+		await notifyAuthWall(ctx.targetUrl, reason, true);
+	}
+}
+
+async function trackAuthFailures(request, ctx, response) {
+	if (!response || !AUTH_URL_PATTERN.test(ctx.targetUrl)) return;
+	const status = response.status;
+	const target = ctx.target;
+	const key = target.hostname.toLowerCase() + target.pathname;
+	const now = Date.now();
+	if (status === 403 || status === 503) {
+		const entry = authFailureWindows.get(key);
+		if (!entry || now - entry.firstAt > AUTH_FAILURE_WINDOW_MS) {
+			authFailureWindows.set(key, { count: 1, firstAt: now });
+		} else {
+			entry.count += 1;
+			if (entry.count >= AUTH_FAILURE_THRESHOLD) {
+				await notifyAuthWall(
+					ctx.targetUrl,
+					"This login or auth route returned HTTP " + status + " more than once. Use Compatibility Mode to finish signing in.",
+					false
+				);
+			}
+		}
+	} else if (status >= 200 && status < 400) {
+		authFailureWindows.delete(key);
+	}
+	if (authFailureWindows.size > 500) {
+		for (const [entryKey, value] of authFailureWindows) {
+			if (now - value.firstAt > AUTH_FAILURE_WINDOW_MS) authFailureWindows.delete(entryKey);
+		}
+	}
 }
 
 async function getClient(event) {
@@ -426,10 +649,20 @@ function buildUpstreamHeaders(request, ctx) {
 	}
 
 	const clientTarget = request.referrer ? unrewriteToUrl(request.referrer) : null;
+	const auth = AUTH_URL_PATTERN.test(ctx.targetUrl);
+	const method = request.method.toUpperCase();
 	if (clientTarget) {
 		headers["referer"] =
 			clientTarget.origin === ctx.target.origin ? clientTarget.href : clientTarget.origin + "/";
-		if (request.headers.has("origin")) headers["origin"] = clientTarget.origin;
+	} else if (auth) {
+		headers["referer"] = ctx.target.origin + "/";
+	}
+	if (auth) {
+		// Login/auth POSTs must carry the real target origin (for example
+		// https://discord.com), never the HyperJet proxy origin.
+		if (method !== "GET" || request.headers.has("origin")) headers["origin"] = ctx.target.origin;
+	} else if (request.headers.has("origin")) {
+		headers["origin"] = clientTarget ? clientTarget.origin : ctx.target.origin;
 	}
 
 	const cookies = scramjet.cookieStore.getCookies(ctx.target, false);
@@ -504,7 +737,9 @@ function persistCookieJarLater() {
 async function absorbResponseCookies(event, finalUrl, rawHeaders, client) {
 	const setCookie = getAllRawHeader(rawHeaders, "set-cookie");
 	if (!setCookie) return;
-	const list = Array.isArray(setCookie) ? setCookie : [setCookie];
+	const list = (Array.isArray(setCookie) ? setCookie : [setCookie]).map((cookie) =>
+		sanitizeSetCookie(cookie, finalUrl)
+	);
 	try {
 		scramjet.cookieStore.setCookies(list, finalUrl);
 	} catch (err) {
@@ -523,6 +758,46 @@ async function absorbResponseCookies(event, finalUrl, rawHeaders, client) {
 			]);
 		} catch {}
 	}
+}
+
+async function fetchLiveBypass(event, ctx, auth) {
+	const request = event.request;
+	const client = await getClient(event);
+	const headers = buildUpstreamHeaders(request, ctx);
+	const method = request.method.toUpperCase();
+	const init = {
+		method,
+		headers,
+		credentials: "omit",
+		mode: request.mode === "cors" ? "cors" : "same-origin",
+		cache: "no-store",
+		redirect: "manual",
+	};
+	if (method !== "GET" && method !== "HEAD" && request.body) {
+		init.body = request.body;
+		init.duplex = "half";
+	}
+
+	const response = await scramjet.client.fetch(ctx.target.href, init);
+	const finalUrl = parseRawUrl(response.finalURL, ctx.target);
+	await absorbResponseCookies(event, finalUrl, response.rawHeaders, client);
+
+	const outHeaders = buildResponseHeaders(response.rawHeaders, { rewritten: false });
+	if (response.status >= 300 && response.status < 400) {
+		const location = outHeaders.get("location");
+		if (location) {
+			try {
+				outHeaders.set("location", proxyUrlFor(new URL(location, finalUrl).href));
+			} catch {}
+		}
+	}
+	outHeaders.set("X-HyperJet-Path", auth ? "auth-live" : "live-bypass");
+
+	return new Response(noBodyStatus(response.status) || method === "HEAD" ? null : response.body, {
+		status: response.status,
+		statusText: response.statusText || "",
+		headers: outHeaders,
+	});
 }
 
 async function fetchBinaryFast(event, ctx) {

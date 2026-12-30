@@ -16,8 +16,10 @@
 //! - `FREE_POOL_TIMEOUT_MS`          per-node probe timeout (default 2500)
 //! - `FREE_POOL_CONCURRENCY`         parallel probes (default 24)
 //! - `FREE_POOL_CHECK_TARGET`        `host:port` for the CONNECT probe (default example.com:80)
+//! - `FREE_POOL_STICKY_SECS`         per-domain sticky egress time (default 600)
 
 use std::{
+	collections::HashMap,
 	env,
 	io,
 	sync::{
@@ -79,6 +81,8 @@ pub struct PoolConfig {
 	pub probe_timeout: Duration,
 	pub concurrency: usize,
 	pub check_target: String,
+	/// How long a hostname stays pinned to one pooled proxy node.
+	pub sticky_ttl: Duration,
 }
 
 fn env_parse<T: std::str::FromStr>(name: &str, default: T) -> T {
@@ -106,14 +110,28 @@ impl PoolConfig {
 				.ok()
 				.filter(|value| value.contains(':'))
 				.unwrap_or_else(|| "example.com:80".to_string()),
+			sticky_ttl: Duration::from_secs(
+				env_parse("FREE_POOL_STICKY_SECS", 600u64).clamp(30, 86_400),
+			),
 		}
 	}
+}
+
+#[derive(Debug, Clone)]
+struct StickyEntry {
+	proxy: PoolProxy,
+	expires_at: Instant,
+}
+
+fn normalize_host(host: &str) -> String {
+	host.trim().trim_end_matches('.').to_ascii_lowercase()
 }
 
 /// Warm in-memory pool of healthy public SOCKS5 nodes.
 pub struct EgressPool {
 	config: PoolConfig,
 	proxies: RwLock<Vec<PoolProxy>>,
+	sticky: RwLock<HashMap<String, StickyEntry>>,
 	cursor: AtomicUsize,
 	refreshes: AtomicU64,
 	failures: AtomicU64,
@@ -129,6 +147,7 @@ impl EgressPool {
 		Some(Arc::new(Self {
 			config: PoolConfig::from_env(),
 			proxies: RwLock::new(Vec::new()),
+			sticky: RwLock::new(HashMap::new()),
 			cursor: AtomicUsize::new(0),
 			refreshes: AtomicU64::new(0),
 			failures: AtomicU64::new(0),
@@ -159,6 +178,53 @@ impl EgressPool {
 		}
 		let index = self.cursor.fetch_add(1, Ordering::Relaxed) % guard.len();
 		Some(guard[index].clone())
+	}
+
+	/// Sticky pick: keep the same pooled node for a hostname (for example
+	/// between GET /login and POST /login) until the TTL expires or the node
+	/// fails. Without a sticky entry, the next round-robin node is pinned.
+	pub async fn pick_for(&self, host: &str) -> Option<PoolProxy> {
+		let key = normalize_host(host);
+		let now = Instant::now();
+		{
+			let sticky = self.sticky.read().await;
+			if let Some(entry) = sticky.get(&key) {
+				if entry.expires_at > now {
+					return Some(entry.proxy.clone());
+				}
+			}
+		}
+
+		let proxy = self.pick().await?;
+		let mut sticky = self.sticky.write().await;
+		let now = Instant::now();
+		sticky.retain(|_, entry| entry.expires_at > now);
+		if sticky.len() >= 4096 {
+			sticky.clear();
+		}
+		sticky.insert(
+			key,
+			StickyEntry {
+				proxy: proxy.clone(),
+				expires_at: now + self.config.sticky_ttl,
+			},
+		);
+		Some(proxy)
+	}
+
+	/// Drop a sticky pin after its node failed so the next pick can move to
+	/// another healthy egress IP.
+	pub async fn mark_failed(&self, host: &str, proxy: &PoolProxy) {
+		self.failures.fetch_add(1, Ordering::Relaxed);
+		let key = normalize_host(host);
+		let mut sticky = self.sticky.write().await;
+		let matches = sticky
+			.get(&key)
+			.map(|entry| entry.proxy.host == proxy.host && entry.proxy.port == proxy.port)
+			.unwrap_or(false);
+		if matches {
+			sticky.remove(&key);
+		}
 	}
 
 	/// Count a failed connection attempt through a pooled node.
@@ -208,7 +274,16 @@ impl EgressPool {
 		healthy.sort_by_key(|node| node.latency_ms);
 		healthy.truncate(self.config.max_pool);
 		let count = healthy.len();
+		let healthy_nodes: Vec<(String, u16)> = healthy
+			.iter()
+			.map(|node| (node.host.clone(), node.port))
+			.collect();
 		*self.proxies.write().await = healthy;
+		self.sticky.write().await.retain(|_, entry| {
+			healthy_nodes
+				.iter()
+				.any(|(host, port)| *host == entry.proxy.host && *port == entry.proxy.port)
+		});
 		self.refreshes.fetch_add(1, Ordering::Relaxed);
 		Ok(count)
 	}
@@ -527,5 +602,61 @@ mod tests {
 		drop(listener);
 		let result = probe("127.0.0.1".to_string(), port, Duration::from_millis(300), "example.com:80").await;
 		assert!(result.is_err());
+	}
+
+	fn test_pool() -> EgressPool {
+		EgressPool {
+			config: PoolConfig {
+				list_url: String::new(),
+				refresh: Duration::from_secs(60),
+				max_pool: 2,
+				candidates: 1,
+				probe_timeout: Duration::from_secs(1),
+				concurrency: 1,
+				check_target: "example.com:80".to_string(),
+				sticky_ttl: Duration::from_secs(600),
+			},
+			proxies: RwLock::new(vec![
+				PoolProxy {
+					host: "1.1.1.1".to_string(),
+					port: 1080,
+					latency_ms: 10,
+				},
+				PoolProxy {
+					host: "2.2.2.2".to_string(),
+					port: 1080,
+					latency_ms: 20,
+				},
+			]),
+			sticky: RwLock::new(HashMap::new()),
+			cursor: AtomicUsize::new(0),
+			refreshes: AtomicU64::new(0),
+			failures: AtomicU64::new(0),
+		}
+	}
+
+	#[tokio::test]
+	async fn sticky_pick_holds_a_domain_on_one_node() {
+		let pool = test_pool();
+		let first = pool.pick_for("accounts.google.com").await.unwrap();
+		for _ in 0..5 {
+			let next = pool.pick_for("accounts.google.com").await.unwrap();
+			assert_eq!((first.host.as_str(), first.port), (next.host.as_str(), next.port));
+		}
+		let other = pool.pick_for("example.org").await.unwrap();
+		assert_eq!(other.port, 1080);
+	}
+
+	#[tokio::test]
+	async fn failed_sticky_node_is_replaced_for_the_same_domain() {
+		let pool = test_pool();
+		let first = pool.pick_for("discord.com").await.unwrap();
+		pool.mark_failed("discord.com", &first).await;
+		let second = pool.pick_for("discord.com").await.unwrap();
+		assert_ne!(
+			(first.host.as_str(), first.port),
+			(second.host.as_str(), second.port)
+		);
+		assert_eq!(pool.stats().1, 1);
 	}
 }
