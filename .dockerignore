@@ -1,0 +1,8 @@
+.git
+.gitignore
+**/node_modules
+**/target
+apps/web/public/scram
+**/*.log
+.env
+**/.env

@@ -1,0 +1,36 @@
+# Caddy front door for the single-container Render demo ("HyperJet on Render").
+#
+# Render terminates TLS and forwards to $PORT. This listener is plain HTTP
+# inside the container. It proxies /wisp/* to epoxy-server and everything else
+# to the Node web shell. /compat* is answered by the Node help page because the
+# optional Neko compatibility desktop does not run in this container.
+
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:{$PORT:8080} {
+	encode zstd gzip
+
+	header {
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
+		Cross-Origin-Resource-Policy "same-origin"
+		Origin-Agent-Cluster "?1"
+		-Server
+	}
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	handle /wisp/* {
+		reverse_proxy 127.0.0.1:4000
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:18080
+	}
+}

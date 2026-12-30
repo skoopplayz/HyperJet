@@ -1,0 +1,25 @@
+# Render Blueprint for the HyperJet demo: "HyperJet on Render".
+#
+# Deploy from the Render dashboard: New > Blueprint > select this repository.
+# The service runs one Docker container:
+#   Caddy (public $PORT) -> Node web shell + Rust epoxy-server
+# Traffic uses direct Render egress unless SOCKS5_URL is set in the dashboard.
+# The optional Neko compatibility desktop is not available in this single
+# container; use the full docker-compose stack on a VPS for CAPTCHA sites.
+
+services:
+  - type: web
+    name: hyperjet-on-render
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    dockerfilePath: ./Render.Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: HYPERJET_DEMO
+        value: "1"
+      - key: RUST_LOG
+        value: info
