@@ -7,9 +7,6 @@ const startForm = document.getElementById("start-form");
 const startAddress = document.getElementById("start-address");
 const error = document.getElementById("sj-error");
 const errorCode = document.getElementById("sj-error-code");
-const bookmarks = document.getElementById("bookmarks");
-const isolationBadge = document.getElementById("isolation-badge");
-const compatLink = document.getElementById("compat-link");
 const startPage = document.getElementById("start-page");
 const sessionShell = document.getElementById("session-shell");
 const navBack = document.getElementById("nav-back");
@@ -269,58 +266,20 @@ iframe.addEventListener("load", () => {
 	setTimeout(checkChallenge, 3000);
 });
 
-function renderBookmarks() {
-	for (const bookmark of CFG.bookmarks || []) {
-		const button = document.createElement("button");
-		button.type = "button";
-		button.className = "quick-link";
-		button.dataset.hyperjetUrl = bookmark.url;
-		button.title = bookmark.url;
-
-		const icon = document.createElement("span");
-		icon.className = "quick-link-icon";
-		icon.setAttribute("aria-hidden", "true");
-		icon.textContent = (bookmark.label || "?").trim().charAt(0).toUpperCase();
-
-		const label = document.createElement("span");
-		label.className = "quick-link-label";
-		label.textContent = bookmark.label;
-
-		const host = document.createElement("span");
-		host.className = "quick-link-host";
-		try {
-			host.textContent = new URL(bookmark.url).hostname.replace(/^www\./, "");
-		} catch {
-			host.textContent = bookmark.url;
-		}
-
-		button.append(icon, label, host);
-		button.addEventListener("click", () => {
-			address.value = bookmark.url;
-			startAddress.value = bookmark.url;
-			launch(bookmark.url);
-		});
-		bookmarks.appendChild(button);
-	}
-}
-
 function renderCompatibility() {
 	const enabled = CFG.compatibility?.enabled !== false;
 	const url = CFG.compatibility?.url || "/compat/";
 	const label = CFG.compatibility?.label || "Compatibility Mode";
 	const hint = CFG.compatibility?.hint || "";
 	if (!enabled) {
-		compatLink.hidden = true;
 		settingsCompatLink.hidden = true;
 		challengeCompat.hidden = true;
 		return;
 	}
-	for (const node of [compatLink, settingsCompatLink]) {
-		node.href = url;
-		node.textContent = label;
-		node.title = hint;
-		node.hidden = false;
-	}
+	settingsCompatLink.href = url;
+	settingsCompatLink.textContent = label;
+	settingsCompatLink.title = hint;
+	settingsCompatLink.hidden = false;
 	challengeCompat.href = url;
 	challengeCompat.hidden = false;
 }
@@ -328,12 +287,10 @@ function renderCompatibility() {
 function renderIsolation() {
 	const isolated = self.crossOriginIsolated === true;
 	const text = "Isolation: " + (isolated ? "on" : "off");
-	isolationBadge.textContent = text;
-	isolationBadge.dataset.state = isolated ? "on" : "off";
-	isolationBadge.title = isolated
+	settingsIsolation.textContent = text;
+	settingsIsolation.title = isolated
 		? "SharedArrayBuffer is available to the worker rewriter pool."
 		: "COOP/COEP headers are missing; the rewriter pool still works without the shared scheduler.";
-	settingsIsolation.textContent = text;
 	settingsWorkers.textContent = String(CFG.features?.rewriteWorkers || 3);
 }
 
@@ -650,7 +607,6 @@ window.hyperjetWarmUrl = async (raw) => {
 window.hyperjetEnsureTransport = ensureTransport;
 
 searchEngine.value = readSearchKey();
-renderBookmarks();
 renderCompatibility();
 renderIsolation();
 renderSearchEngines();
