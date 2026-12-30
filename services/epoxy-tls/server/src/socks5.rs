@@ -19,12 +19,14 @@ use std::{
 
 use anyhow::{anyhow, bail, Context, Result};
 use lazy_static::lazy_static;
-use log::info;
+use log::{info, warn};
 use tokio::{
 	io::{AsyncReadExt, AsyncWriteExt},
 	net::{lookup_host, TcpStream, UdpSocket},
 };
 use tokio_socks::tcp::Socks5Stream;
+
+use crate::egress_pool;
 
 const SOCKS_VERSION: u8 = 0x05;
 const AUTH_VERSION: u8 = 0x01;
@@ -278,6 +280,90 @@ impl Socks5Config {
 			target,
 		})
 	}
+
+	/// Wrap a host:port into a no-auth config. Used for pooled public nodes.
+	pub fn from_host_port(host: &str, port: u16) -> Result<Self> {
+		Self::parse(&format!("socks5://{host}:{port}"), None, None)
+	}
+}
+
+/// Connect TCP through the primary SOCKS5 proxy, or through the free egress
+/// pool when no primary is configured or the primary fails.
+pub async fn connect_tcp_with_failover(host: &str, port: u16) -> Result<Socks5Stream<TcpStream>> {
+	let mut last_error: Option<anyhow::Error> = None;
+	if let Some(proxy) = SOCKS5.as_ref() {
+		match proxy.connect_tcp(host, port).await {
+			Ok(stream) => return Ok(stream),
+			Err(err) => {
+				if let Some(pool) = egress_pool::POOL.as_ref() {
+					warn!(
+						"primary SOCKS5 egress failed for {host}:{port}, trying the free pool: {err:#}"
+					);
+					pool.record_failure();
+					last_error = Some(err);
+				} else {
+					return Err(err);
+				}
+			}
+		}
+	}
+	if let Some(pool) = egress_pool::POOL.as_ref() {
+		let attempts = pool.healthy().await.len().clamp(1, 3);
+		for _ in 0..attempts {
+			let Some(node) = pool.pick().await else {
+				break;
+			};
+			let config = Socks5Config::from_host_port(&node.host, node.port)?;
+			match config.connect_tcp(host, port).await {
+				Ok(stream) => return Ok(stream),
+				Err(err) => {
+					pool.record_failure();
+					warn!("free pool node {} failed for {host}:{port}: {err:#}", node.describe());
+					last_error = Some(err);
+				}
+			}
+		}
+	}
+	Err(last_error.unwrap_or_else(|| anyhow!("no SOCKS5 egress is available")))
+}
+
+/// Open a UDP ASSOCIATE session through the primary proxy, or the free pool.
+pub async fn connect_udp_with_failover(host: &str, port: u16) -> Result<Socks5UdpStream> {
+	let mut last_error: Option<anyhow::Error> = None;
+	if let Some(proxy) = SOCKS5.as_ref() {
+		match proxy.connect_udp(host, port).await {
+			Ok(stream) => return Ok(stream),
+			Err(err) => {
+				if let Some(pool) = egress_pool::POOL.as_ref() {
+					warn!(
+						"primary SOCKS5 UDP egress failed for {host}:{port}, trying the free pool: {err:#}"
+					);
+					pool.record_failure();
+					last_error = Some(err);
+				} else {
+					return Err(err);
+				}
+			}
+		}
+	}
+	if let Some(pool) = egress_pool::POOL.as_ref() {
+		let attempts = pool.healthy().await.len().clamp(1, 3);
+		for _ in 0..attempts {
+			let Some(node) = pool.pick().await else {
+				break;
+			};
+			let config = Socks5Config::from_host_port(&node.host, node.port)?;
+			match config.connect_udp(host, port).await {
+				Ok(stream) => return Ok(stream),
+				Err(err) => {
+					pool.record_failure();
+					warn!("free pool node {} failed UDP for {host}:{port}: {err:#}", node.describe());
+					last_error = Some(err);
+				}
+			}
+		}
+	}
+	Err(last_error.unwrap_or_else(|| anyhow!("no SOCKS5 UDP egress is available")))
 }
 
 async fn read_reply_addr(control: &mut TcpStream, atyp: u8) -> Result<SocketAddr> {
@@ -474,8 +560,17 @@ pub fn log_startup_mode() {
 			"egress mode: SOCKS5 proxy {} (remote DNS)",
 			config.describe()
 		);
+	} else if let Some(pool) = egress_pool::POOL.as_ref() {
+		info!(
+			"egress mode: free SOCKS5 pool only ({} warm nodes, refresh {}s)",
+			pool.config().max_pool,
+			pool.config().refresh.as_secs()
+		);
 	} else {
-		info!("egress mode: direct VPS sockets (set SOCKS5_URL to use a residential SOCKS5 proxy)");
+		info!("egress mode: direct VPS sockets (set SOCKS5_URL or FREE_POOL_ENABLED=true to use a SOCKS5 proxy)");
+	}
+	if SOCKS5.is_some() && egress_pool::pool_enabled() {
+		info!("egress fallback: free SOCKS5 pool rotates in when the primary proxy fails");
 	}
 }
 
