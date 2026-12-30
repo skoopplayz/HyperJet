@@ -8,6 +8,7 @@ HyperJet does not solve CAPTCHAs or bypass Cloudflare automatically. Proxy pages
 - The proxy origin is not the target origin, so challenge tokens, cookies, TLS fingerprints, and browser signals do not match what the target expects.
 - Cloudflare can block the VPS IP or datacenter network before any page loads.
 - HyperJet detects common challenge pages and widgets in the browser shell. It shows a notice at the top of the page with **Open Compatibility Mode** and **Copy link** actions. It does not try to solve the challenge.
+- Hard auth walls (`accounts.google.com` and `accounts.spotify.com/login`) and repeated HTTP 403/503 replies on auth routes trigger the branded error card and an automatic Compatibility Mode handoff countdown. The error card also lists **Open in Neko Compatibility Mode**.
 - `/compat/` on a single-container demo (including Render) shows a help page because Neko is not running there.
 
 ## Observed site errors and why they happen
