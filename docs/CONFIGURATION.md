@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `DOMAIN` | none (required) | Public hostname. DNS `A`/`AAAA` must point at the VPS. Caddy gets the certificate and HTTP/3 endpoint from this name. |
 | `ACME_EMAIL` | none (required) | ACME account email passed to Caddy. |
-| `SOCKS5_URL` | empty | Accepted forms: `socks5://host:port`, `socks5h://host:port`, or `host:port` (the Rust server and installer add `socks5://`). An explicit port is required. Empty means direct VPS sockets (development only). |
+| `SOCKS5_URL` | empty | Accepted forms: `socks5://host:port`, `socks5h://host:port`, or `host:port` (the Rust server and installer add `socks5://`). An explicit port is required. Empty means direct VPS sockets (development only, exposes the VPS IP). When set, targets see the SOCKS5 exit IP. |
 | `SOCKS5_USER` | empty | Overrides any username in `SOCKS5_URL`. A username override with no `SOCKS5_PASS` means an empty password. |
 | `SOCKS5_PASS` | empty | Overrides any password in `SOCKS5_URL`. Never printed in logs. |
 | `COMPAT_SOCKS5_URL` | empty | Optional separate SOCKS5 endpoint for the compatibility profile. Empty reuses `SOCKS5_URL`. |
@@ -28,7 +28,7 @@ Values written by the installer are double-quoted and escaped for Compose dotenv
 | --- | --- | --- |
 | `proxy.prefix` | `/scramjet/` | Scramjet URL prefix. The Caddyfile and Service Worker both expect this value. |
 | `proxy.wispUrl` | `/wisp/` | Wisp WebSocket path. Must match `[wisp].prefix = "/wisp"` in `infra/epoxy/config.toml` (`/wisp/` ends with `/wisp/`). |
-| `proxy.transportUrl` | `/epoxy/index.mjs?v=3` | EpoxyTransport module path served by the Node static server. The `v` query busts stale browser cache after transport patches. |
+| `proxy.transportUrl` | `/epoxy/index.mjs?v=4` | EpoxyTransport module path served by the Node static server. The `v` query busts stale browser cache after transport patches. |
 | `proxy.serviceWorkerUrl` | `/sw.js` | Service Worker script. |
 | `proxy.searchTemplate` | DuckDuckGo `?q=%s` | Search URL template; `%s` receives the encoded query. |
 | `proxy.files` | `/scram/scramjet.*` | Paths for the Wasm and JS bundles prepared by `scripts/prepare-scramjet.mjs`. |
@@ -46,7 +46,6 @@ Values written by the installer are double-quoted and escaped for Compose dotenv
 | `cache.minMaxAgeSeconds` | `86400` | Cache-Control `max-age` threshold when the URL has no fingerprint/immutable marker. |
 | `compatibility.enabled` | `true` | Shows the Compatibility Mode link. The target only exists when the compat profile is running. |
 | `compatibility.url` | `/compat/` | Must match Neko's `NEKO_SERVER_PATH_PREFIX` and the Caddy reverse proxy. When Neko is not running (local demo and Render), the Node server serves `compat.html` help here. |
-| `bookmarks` | three links | Shortcut tiles on the start page; also eligible for hover prefetch. |
 
 ### Cache eligibility
 
@@ -75,7 +74,7 @@ Key values and why:
 - `[stream].allow_udp = true` — required for Wisp UDP; with `SOCKS5_URL` set these become SOCKS5 UDP associations.
 - `[stream].allow_loopback = false`, `allow_multicast = false`, `allow_global = true`, `allow_non_global = false` — restricts direct/local IP targets. When `SOCKS5_URL` is set, these checks are applied only to literal IP targets; domain names are resolved by the SOCKS5 proxy.
 
-Epoxy server reads `SOCKS5_URL`, `SOCKS5_USER`, and `SOCKS5_PASS` from the environment at startup. An invalid `SOCKS5_URL` (bad scheme, missing port, overlong credentials) makes startup fail with a clear error. Logs print only the proxy host:port and whether authentication is configured.
+Epoxy server reads `SOCKS5_URL`, `SOCKS5_USER`, and `SOCKS5_PASS` from the environment at startup. With `SOCKS5_URL` set, every TCP and UDP stream goes through SOCKS5, so target sites see the proxy's exit IP instead of the VPS IP. Without it, target sites see the VPS IP directly. An invalid `SOCKS5_URL` (bad scheme, missing port, overlong credentials) makes startup fail with a clear error. Logs print only the proxy host:port and whether authentication is configured.
 
 ## Service Worker message API
 
