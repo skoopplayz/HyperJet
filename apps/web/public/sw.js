@@ -569,12 +569,11 @@ async function notifyAuthWall(url, reason, hard = true) {
 async function trackHardAuth(request, ctx) {
 	const reason = isHardAuthWall(ctx.target);
 	if (!reason) return;
-	const navigation =
-		ctx.destination === "document" || ctx.destination === "iframe" || request.mode === "navigate";
-	const authPost = request.method !== "GET" && request.method !== "HEAD" && AUTH_URL_PATTERN.test(ctx.targetUrl);
-	if (navigation || authPost) {
-		await notifyAuthWall(ctx.targetUrl, reason, true);
-	}
+	// Only real navigations can show the full-page auth-wall card. Background
+	// XHR/fetch probes (for example YouTube's passive Google sign-in check)
+	// must not trigger it.
+	if (request.mode !== "navigate") return;
+	await notifyAuthWall(ctx.targetUrl, reason, true);
 }
 
 async function trackAuthFailures(request, ctx, response) {

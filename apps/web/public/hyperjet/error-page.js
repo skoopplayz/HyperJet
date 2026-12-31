@@ -339,19 +339,28 @@
 		}
 	}
 
+	function sameHost(url, target) {
+		if (!url || !target) return true;
+		try {
+			return new URL(url).hostname.toLowerCase() === Tiers.hostOf(target);
+		} catch {
+			return false;
+		}
+	}
+
 	function onServiceWorkerMessage(event) {
 		const data = event.data;
 		if (!data || typeof data !== "object") return;
 		if (data.type === "hyperjet:fetch-error") {
 			const target = currentTarget();
-			if (data.url && target && !String(data.url).includes(Tiers.hostOf(target))) return;
+			if (!sameHost(data.url, target)) return;
 			reportError(classifyError(data.reason || data.message), String(data.reason || data.message || ""), { auto: true });
 		} else if (data.type === "hyperjet:auth-wall") {
 			const target = currentTarget();
 			// Hard walls can fire from embedded auth iframes (for example the
-			// Google sign-in frame on YouTube). Only show the card when the wall
-			// belongs to the page the user is actually viewing.
-			if (data.url && target && !String(data.url).includes(Tiers.hostOf(target))) return;
+			// Google sign-in frame on YouTube). Compare parsed hostnames so URL
+			// query parameters such as continue=youtube.com never match.
+			if (!sameHost(data.url, target)) return;
 			reportError("auth-wall", String(data.reason || "This sign-in flow needs Compatibility Mode."), {
 				auto: true,
 				preferCompat: true,

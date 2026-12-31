@@ -13,6 +13,7 @@
 		"prestart": "npm run prepare:scramjet",
 		"start": "node src/index.js",
 		"check": "node --check src/index.js && node --check scripts/prepare-scramjet.mjs && node --check public/sw.js && node --check public/rewriter-worker.js && node --check public/rewrite-host.js && node --check public/hyperjet/cache.js && node --check public/hyperjet/rewrite-pool.js && node --check public/index.js && node --check public/prefetch.js && node --check public/register-sw.js",
+		"smoke:matrix": "node scripts/smoke-matrix.mjs",
 		"lint": "eslint ./src/ ./scripts/"
 	},
 	"keywords": [

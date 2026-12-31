@@ -55,7 +55,8 @@ if (!source.includes("globalThis.$hyperjetRequire")) {
 // Auth/OAuth fixes for the pinned Scramjet 1.1.0 bundle:
 // 1. COEP is credentialless (not require-corp) on proxy responses so auth,
 //    login, and CAPTCHA/Turnstile iframes are not blocked.
-// 2. COOP is same-origin-allow-popups so OAuth popups keep window.opener.
+// 2. COOP is same-origin so the shell and proxied popups keep SharedArrayBuffer
+//    isolation; proxied popup pages stay same-origin and keep window.opener.
 // 3. The YouTube Referer/Origin exception still applies to GET/HEAD only;
 //    login/auth POSTs get the target-site Origin instead of the proxy origin.
 const authPatches = [
@@ -68,13 +69,13 @@ const authPatches = [
 	[
 		"proxy COEP/COOP headers",
 		'crossOriginIsolated&&["document","iframe","worker","sharedworker","style","script"].includes(n)&&(v["Cross-Origin-Embedder-Policy"]="require-corp",v["Cross-Origin-Opener-Policy"]="same-origin")',
-		'crossOriginIsolated&&["document","iframe","worker","sharedworker","style","script"].includes(n)&&(v["Cross-Origin-Embedder-Policy"]="credentialless",v["Cross-Origin-Opener-Policy"]="same-origin-allow-popups")',
+		'crossOriginIsolated&&["document","iframe","worker","sharedworker","style","script"].includes(n)&&(v["Cross-Origin-Embedder-Policy"]="credentialless",v["Cross-Origin-Opener-Policy"]="same-origin")',
 		1,
 	],
 	[
 		"blob/data COEP/COOP headers",
 		'crossOriginIsolated&&(i["Cross-Origin-Opener-Policy"]="same-origin",i["Cross-Origin-Embedder-Policy"]="require-corp")',
-		'crossOriginIsolated&&(i["Cross-Origin-Opener-Policy"]="same-origin-allow-popups",i["Cross-Origin-Embedder-Policy"]="credentialless")',
+		'crossOriginIsolated&&(i["Cross-Origin-Opener-Policy"]="same-origin",i["Cross-Origin-Embedder-Policy"]="credentialless")',
 		1,
 	],
 	[
