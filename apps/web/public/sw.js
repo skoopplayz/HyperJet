@@ -120,7 +120,7 @@ const HARD_AUTH_WALLS = [
 ];
 const AUTH_FAILURE_WINDOW_MS = 60000;
 const AUTH_FAILURE_THRESHOLD = 2;
-const AUTH_WALL_THROTTLE_MS = 15000;
+const AUTH_WALL_THROTTLE_MS = 1000;
 const authFailureWindows = new Map();
 const authWallNotifiedAt = new Map();
 
@@ -900,7 +900,7 @@ async function fetchScriptWithWorker(event, ctx) {
 		});
 	}
 
-	const bytes = await response.body.arrayBuffer();
+	const bytes = await response.arrayBuffer();
 	const rewriteStarted = performance.now();
 	const rewritten = await rewriteInPage({
 		bytes,

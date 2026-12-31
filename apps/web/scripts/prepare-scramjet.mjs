@@ -101,6 +101,27 @@ for (const [name, marker, replacement, expected] of authPatches) {
 // misleading map. The original map is still available in node_modules.
 source = source.replace(/\n\/\/# sourceMappingURL=scramjet\.all\.js\.map\s*$/, "\n");
 
+// Chromium before M161 crashes the renderer with a View Transitions CHECK in
+// framed pages (crbug.com/588541111), which YouTube triggers on watch pages.
+// Skip every view transition at once. The update callback still runs, so the
+// page renders without the animation. Safe on Chrome 161+, where the API is
+// already fixed.
+const VIEW_TRANSITION_WORKAROUND = `
+;(function () {
+	try {
+		var proto = typeof Document !== "undefined" && Document.prototype;
+		if (!proto || typeof proto.startViewTransition !== "function") return;
+		var original = proto.startViewTransition;
+		proto.startViewTransition = function startViewTransition() {
+			var transition = original.apply(this, arguments);
+			try { transition.skipTransition(); } catch (e) {}
+			return transition;
+		};
+	} catch (e) {}
+})();
+`;
+if (!source.includes("startViewTransition")) source += VIEW_TRANSITION_WORKAROUND;
+
 await mkdir(outDir, { recursive: true });
 await writeFile(join(outDir, "scramjet.all.js"), source);
 await writeFile(join(outDir, ".gitkeep"), "");

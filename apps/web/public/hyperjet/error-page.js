@@ -38,6 +38,7 @@
 	let active = null;
 	let checkTimer = null;
 	let lastChallengeKey = "";
+	let pendingAuthWall = null;
 
 	function compatConfig() {
 		const compat = CFG.compatibility || {};
@@ -49,17 +50,27 @@
 	}
 
 	function currentTarget() {
-		if (address && address.value) return address.value;
 		try {
-			const raw = iframe.contentWindow.location.href;
-			if (iframe.contentWindow.location.origin === location.origin) {
-				const prefix = CFG.proxy?.prefix || "/scramjet/";
-				if (raw.startsWith(location.origin + prefix)) {
-					return decodeURIComponent(raw.slice((location.origin + prefix).length));
-				}
+			const url = new URL(iframe.contentWindow.location.href);
+			const prefix = CFG.proxy?.prefix || "/scramjet/";
+			if (url.origin === location.origin && url.pathname.startsWith(prefix)) {
+				let decoded = decodeURIComponent(url.pathname.slice(prefix.length));
+				if (url.search) decoded += url.search;
+				if (url.hash) decoded += url.hash;
+				const target = new URL(decoded);
+				if (target.protocol === "http:" || target.protocol === "https:") return target.href;
 			}
 		} catch {}
+		if (address && address.value) return address.value;
 		return "";
+	}
+
+	function hostOfUrl(url) {
+		try {
+			return new URL(url).hostname.toLowerCase();
+		} catch {
+			return "";
+		}
 	}
 
 	function classifyError(message) {
@@ -178,6 +189,7 @@
 	function hide() {
 		if (active && active.timer) clearInterval(active.timer);
 		active = null;
+		pendingAuthWall = null;
 		if (overlay) overlay.hidden = true;
 		lastChallengeKey = "";
 	}
@@ -280,6 +292,7 @@
 			hide();
 			return;
 		}
+		checkPendingAuthWall();
 		if (active) return;
 		let doc;
 		try {
@@ -348,6 +361,22 @@
 		}
 	}
 
+	// A form POST or in-page navigation can reach an auth host before the
+	// iframe load event updates the shell address. Keep that wall until the
+	// iframe lands on the matching host, then show the card.
+	function checkPendingAuthWall() {
+		if (!pendingAuthWall) return;
+		if (Date.now() - pendingAuthWall.at > 10000) {
+			pendingAuthWall = null;
+			return;
+		}
+		const target = currentTarget();
+		if (!target || Tiers.hostOf(target) !== pendingAuthWall.host) return;
+		const reason = pendingAuthWall.reason || "This sign-in flow needs Compatibility Mode.";
+		pendingAuthWall = null;
+		reportError("auth-wall", reason, { auto: true, preferCompat: true });
+	}
+
 	function onServiceWorkerMessage(event) {
 		const data = event.data;
 		if (!data || typeof data !== "object") return;
@@ -360,11 +389,22 @@
 			// Hard walls can fire from embedded auth iframes (for example the
 			// Google sign-in frame on YouTube). Compare parsed hostnames so URL
 			// query parameters such as continue=youtube.com never match.
-			if (!sameHost(data.url, target)) return;
-			reportError("auth-wall", String(data.reason || "This sign-in flow needs Compatibility Mode."), {
-				auto: true,
-				preferCompat: true,
-			});
+			if (sameHost(data.url, target)) {
+				pendingAuthWall = null;
+				reportError("auth-wall", String(data.reason || "This sign-in flow needs Compatibility Mode."), {
+					auto: true,
+					preferCompat: true,
+				});
+			} else {
+				const host = hostOfUrl(data.url);
+				if (host) {
+					pendingAuthWall = {
+						host,
+						reason: String(data.reason || ""),
+						at: Date.now(),
+					};
+				}
+			}
 		}
 	}
 
@@ -375,7 +415,15 @@
 		if (iframe) {
 			iframe.addEventListener("load", () => {
 				// A finished navigation clears a stale error card for another page.
-				if (active && currentTarget() !== active.target) hide();
+				// An auth wall stays up across same-host redirects (for example
+				// accounts.google.com -> accounts.google.com/ServiceLogin).
+				if (active) {
+					const current = currentTarget();
+					if (!(active.reasonKey === "auth-wall" && Tiers.hostOf(current) === active.host)) {
+						if (current !== active.target) hide();
+					}
+				}
+				checkPendingAuthWall();
 			});
 		}
 		Tiers.onChange((detail) => {
